@@ -16,7 +16,10 @@
 # Full reset:
 #   make nuke && make deploy ENV=dev
 
-.PHONY: deploy clean nuke check-aws-credentials \
+.DEFAULT_GOAL := help
+
+.PHONY: help install install-dev test check build \
+        deploy clean nuke check-aws-credentials \
         zip-all zip-layer generate-backend-config terraform-init terraform-apply \
         rebuild-layer rebuild-zips \
         $(LAMBDAS:%=zip-%) $(LAMBDAS:%=deploy-%)
@@ -28,6 +31,8 @@
 ENV ?= dev
 PROJECT_NAME = self-growth
 REGION = us-west-1
+PYTHON ?= .venv/bin/python
+PYTEST_ARGS ?=
 
 TERRAFORM_DIR = terraform
 BUILD_DIR = $(TERRAFORM_DIR)/builds
@@ -52,6 +57,30 @@ REQ_FILE = src/requirements.txt
 # All source files (used as a coarse dependency signal for zips)
 # NOTE: This will rebuild ALL lambda zips when any src file changes.
 SRC_FILES := $(shell find src -type f)
+
+help:
+	@echo "Self-Growth Backend | Build and Development"
+	@echo "  make install                    Install Python and test dependencies (also make install-dev)"
+	@echo "  make test                       Run pytest (pass options with PYTEST_ARGS)"
+	@echo "  make check                      Run the local test suite"
+	@echo "  make build ENV=dev              Package Lambda code and layer (Docker)"
+	@echo "  make zip-create-todo ENV=dev    Package a single Lambda"
+	@echo "  make clean                      Remove generated artifacts and backend config"
+	@echo "  make deploy ENV=dev             Apply Terraform to AWS (requires authorization)"
+
+install:
+	$(PYTHON) -m pip install -r $(REQ_FILE)
+
+install-dev: install
+
+test:
+	AWS_ACCESS_KEY_ID=testing AWS_SECRET_ACCESS_KEY=testing AWS_SESSION_TOKEN= \
+	AWS_DEFAULT_REGION=$(REGION) AWS_EC2_METADATA_DISABLED=true \
+	$(PYTHON) -m pytest $(PYTEST_ARGS)
+
+check: test
+
+build: zip-all
 
 #####################################
 # Ensure build directory exists

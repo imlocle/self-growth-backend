@@ -35,36 +35,7 @@ tests/
 
 ### Test Layers
 
-```
-Unit Tests (80% of tests)
-├── test_models.py          → Individual entity tests
-├── test_repositories.py    → CRUD operations, queries
-├── test_services.py        → Business logic
-├── test_controllers.py     → Request validation
-├── test_utils.py           → Helper functions
-└── test_input_sanitization.py → Security
-
-Integration Tests (15% of tests)
-└── test_integration.py     → Multi-layer workflows
-
-Performance Tests (5% of tests)
-└── test_performance.py     → Load & stress testing
-```
-
-### Test Coverage by Layer
-
-| Layer        | Tests   | Passing      | Coverage |
-| ------------ | ------- | ------------ | -------- |
-| Models       | 13      | 13 (100%)    | 100%     |
-| Repositories | 12      | 12 (100%)    | 100%     |
-| Services     | 12      | 12 (100%)    | 100%     |
-| Controllers  | 16      | 11 (69%)     | 85%      |
-| Sanitization | 21      | 21 (100%)    | 100%     |
-| Utils        | 25      | 21 (84%)     | 90%      |
-| Integration  | 12      | 9 (75%)      | 80%      |
-| **TOTAL**    | **111** | **99 (89%)** | **92%**  |
-
----
+The tests exercise models, repositories, services, controllers, request utilities, and input sanitization. `tests/test_integration.py` exercises multi-layer flows with mocked dependencies. See the [known issues](../docs/BUGS.md#test-issues) for the recorded test baseline. Measuring coverage requires installing `pytest-cov` separately in the local environment.
 
 ## Running Tests
 

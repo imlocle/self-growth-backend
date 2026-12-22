@@ -529,7 +529,7 @@ terraform apply -var="env=prod" 2>&1 | tail -20
 #    → Check handler in terraform matches actual file
 
 # 3. Source code ZIP corrupted
-#    → Rebuild: make build && make package
+#    → Rebuild: make build
 ```
 
 ---

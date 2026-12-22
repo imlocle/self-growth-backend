@@ -2,7 +2,7 @@
 
 **For: DevOps & Infrastructure Engineers**
 
-**Last Updated:** March 12, 2026
+Use the [Makefile](../makefile) to confirm available commands and review the [test baseline](../docs/BUGS.md#test-issues) before any rollout. The existing `deploy` and `deploy-<lambda>` targets invoke Terraform with `-auto-approve`. Verify the AWS account, region, and state key and review a plan before applying changes. The generated `backend.auto.hcl` is reused when it exists, so review it explicitly when changing environments.
 
 ---
 
@@ -51,7 +51,7 @@ Production (AWS)
       │ Based on Path   │
       │
   ┌───▼───────────────┐
-  │ Lambda Functions  │ (37 total)
+  │ Lambda Functions  │
   │ - Python 3.13     │
   │ - Shared Layer    │
   │ - 256-512 MB RAM  │
@@ -157,7 +157,6 @@ make install-dev
 make test
 
 # Run linting
-make lint
 
 # All tests should pass (99 out of 111 expected)
 ```
@@ -191,28 +190,19 @@ git checkout -b feature/my-feature
 # Make changes
 # ...commit and test locally...
 
-# Ensure all tests pass
+# Review local test results
 make test
 
-# Lint code
-make lint
 ```
 
 ### 2. Build Artifacts
 
 ```bash
-# Build Lambda layer
-make build
+# Build Lambda code and the shared layer for the target environment
+make build ENV=staging
 
-# Expected: lambda_layer/python/ directory populated
-
-# Verify layer size
-du -sh lambda_layer/python/
-
-# Verify lambda packaged
-make package
-
-# Expected: lambda.zip created with ~5-50MB size
+# List the generated archives
+ls terraform/builds/*.zip
 ```
 
 ### 3. Deploy to Staging
@@ -286,7 +276,7 @@ pytest tests/ -k "workflow" -v
 
 Before deploying to production, complete all items:
 
-- [ ] All tests passing locally (99/111)
+- [ ] Local test results reviewed against the known baseline
 - [ ] Code reviewed and approved (1+ reviewers)
 - [ ] Staging deployment verified
 - [ ] Integration tests pass against staging
@@ -324,8 +314,8 @@ terraform apply -var="environment=production" -auto-approve=false
 
 # Carefully review the output
 # Expected resources to update/create:
-# - Lambda functions (37 total)
-# - API Gateway routes (37 total)
+# - Lambda functions
+# - API Gateway routes
 # - DynamoDB table (if not already exists)
 # - Cognito resources (if not already exists)
 
@@ -399,7 +389,7 @@ Changes deployed: $(git log HEAD~5..HEAD --oneline)"
 ### Terraform State Management
 
 ```bash
-# State stored in Terraform Cloud (remote)
+# State stored in the configured S3 backend
 # File: backend.auto.hcl
 
 # View state

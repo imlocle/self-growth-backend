@@ -22,96 +22,17 @@
 
 ## Local Development Setup
 
-### Prerequisites
+Install Python 3.13 and Make, then run the following from the repository root.
 
-- **macOS/Linux** (Windows: use WSL 2)
-- **Python 3.13** (pyenv or system)
-- **Docker** (for Lambda environment simulation)
-- **AWS CLI** v2 (for credential configuration)
-- **Terraform** ≥ 1.0
-- **Make** (available by default on macOS/Linux)
-- **Git**
-
-### Step 1: Clone Repository
-
-```bash
-git clone https://github.com/yourusername/self-growth-backend.git
-cd self-growth-backend
-```
-
-### Step 2: Set AWS Credentials
-
-```bash
-# Configure AWS CLI
-aws configure
-# Enter:
-#   AWS Access Key ID: [your-key]
-#   AWS Secret Access Key: [your-secret]
-#   Default region: us-west-1
-#   Default output format: json
-
-# Verify configuration
-aws sts get-caller-identity
-# Output:
-# {
-#   "UserId": "AIDAXXXXXXXXXXXX",
-#   "Account": "123456789012",
-#   "Arn": "arn:aws:iam::123456789012:user/youruser"
-# }
-```
-
-### Step 3: Install Python Dependencies
-
-```bash
-# Install development dependencies
-make install-dev
-
-# This installs:
-# - boto3 (AWS SDK)
-# - pytest (testing framework)
-# - dataclasses-json (serialization)
-# - mypy-boto3-* (type hints)
-```
-
-### Step 4: Build Lambda Layer
-
-The Lambda layer contains shared dependencies needed by all Lambda functions:
-
-```bash
-# Build Docker image for Lambda environment
-docker build -t lambda-layer .
-
-# Run container to generate layer
-docker run --rm -v $PWD/lambda_layer:/layer lambda-layer:latest
-
-# Result: lambda_layer/python/ contains all dependencies
-```
-
-### Step 5: Run Tests
-
-```bash
-# Run all tests
+```sh
+python3.13 -m venv .venv
+make install
 make test
-
-# Run specific test file
-pytest tests/test_models.py -v
-
-# Run with coverage
-pytest --cov=src tests/
-
-# Expected result: 99/111 passing (89%)
 ```
 
-### Step 6: Start Local Development
+The Makefile uses `.venv/bin/python` by default. Pass `PYTHON=/path/to/python` to use another environment. Local tests use AWS mocks. For a focused run, use `make test PYTEST_ARGS="-k habit"`. See [known issues](BUGS.md#test-issues) for the current baseline.
 
-```bash
-# Verify everything works
-python -m pytest tests/ -k "test_habit" --tb=short
-
-# Ready to develop!
-```
-
----
+AWS credentials, Terraform, Docker, and `zip` are relevant to packaging or deployment. See the [deployment guide](../docs-internal/DEPLOYMENT.md) for those workflows.
 
 ## Project Structure
 
@@ -193,7 +114,7 @@ self-growth-backend/
 │       ├── request_context.py        # Request context extraction
 │       └── response_utils.py         # Response formatting
 │
-├── tests/                            # Test suite (111 tests, 89% passing)
+├── tests/                            # Pytest suite
 │   ├── conftest.py                   # Pytest fixtures and configuration
 │   ├── test_models.py                # Model serialization tests
 │   ├── test_repositories.py          # Repository/persistence tests
@@ -652,36 +573,14 @@ aws logs tail /aws/lambda/habit-create --grep ERROR
 
 ## Common Commands
 
-```bash
-# Installation & Setup
-make install-dev          # Install development dependencies
-make install              # Install production dependencies
-
-# Testing
-make test                 # Run all tests (89% passing expected)
-pytest -v               # Verbose test output
-pytest -k habit         # Run tests matching pattern
-pytest --cov=src        # Show code coverage
-
-# Linting & Formatting
-make lint                # Run pylint
-make format              # Format code with black
-make check               # Run all checks
-
-# Building
-make build               # Build Lambda layer
-make package             # Package for deployment
-
-# Deployment
-make deploy              # Deploy to staging
-make deploy-prod         # Deploy to production
-
-# Utilities
-make clean               # Remove build artifacts
-make help                # Show all commands
-```
-
----
+| Command | Purpose |
+| --- | --- |
+| `make install` or `make install-dev` | Install dependencies from `src/requirements.txt` |
+| `make test` or `make check` | Run pytest |
+| `make test PYTEST_ARGS="tests/test_models.py"` | Run one test module |
+| `make build ENV=dev` | Package Lambda code and the shared Docker-built layer |
+| `make zip-create-todo ENV=dev` | Package the create-todo Lambda |
+| `make help` | List common targets |
 
 ## FAQ
 
@@ -691,7 +590,7 @@ make help                # Show all commands
 
 ### Q: How do I run a specific test?
 
-**A:** `pytest tests/test_habits.py::test_create_habit -v`
+**A:** `make test PYTEST_ARGS="tests/test_models.py -v"`
 
 ### Q: How do I debug a failing Lambda function?
 
@@ -707,11 +606,11 @@ make help                # Show all commands
 
 ### Q: How do I prevent XSS attacks?
 
-**A:** Use `sanitize_string()` in validation functions. All input is automatically sanitized.
+**A:** Reuse the input validation helpers and verify how the controller handles each accepted field.
 
 ### Q: Where do I find API examples?
 
-**A:** See [api-reference.md](api-reference.md) for cURL, Python, and JavaScript examples.
+**A:** See the [API route reference](api-reference.md) and linked Lambda modules.
 
 ### Q: How do I test locally without AWS credentials?
 
@@ -719,7 +618,7 @@ make help                # Show all commands
 
 ### Q: What's the deployment process?
 
-**A:** `make test` → `make build` → `make deploy` → verify in AWS Console → check CloudWatch logs.
+**A:** Run local checks and review the [deployment guide](../docs-internal/DEPLOYMENT.md) before an authorized AWS change.
 
 ---
 

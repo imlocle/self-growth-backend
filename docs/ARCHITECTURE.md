@@ -32,7 +32,7 @@
          │  POST /auth/login    │
          │  POST /habits/create │
          │  GET /todos          │
-         │  etc. (37 endpoints) │
+         │  etc.                │
          └────────┬─────────────┘
                   │
       ┌───────────┴────────────────────┐
@@ -85,7 +85,6 @@ Responsibilities:
 - `habits/` — Habit CRUD and analytics
 - `habit_events/` — Event tracking
 - `todos/` — Todo management
-- `blog_posts/` — Blog post operations
 - `households/` — Household management
 - `household_members/` — Member management
 - `household_subjects/` — Subject tracking
@@ -338,7 +337,9 @@ class Habit:
 5. Lambda returns response (200, 400, 500, etc.)
 6. API Gateway formats and returns to client
 
-### Lambda Functions (37 total)
+### Lambda Functions
+
+See the [API route reference](api-reference.md) for routes registered by Terraform. Blog models and a handler exist in the source tree. Terraform currently registers no blog routes.
 
 **Purpose:** Serverless compute layer executing business logic
 
@@ -355,7 +356,6 @@ class Habit:
 - `auth/` (4 functions): Login, signup, refresh, confirm
 - `habits/` (8 functions): Create, get, list, update, delete, get_analytics, event operations
 - `todos/` (6 functions): CRUD operations, checklist management
-- `blog_posts/` (4 functions): CRUD operations
 - `households/` (8 functions): CRUD, member management, subject management
 - `user_profiles/` (7 functions): Preferences, settings
 

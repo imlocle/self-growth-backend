@@ -35,20 +35,13 @@
 
 ### Overall Progress: 92% Complete ✅
 
-```
-Core Features:        100% ✅ (37 endpoints, all working)
-Security:             100% ✅ (XSS prevention, rate limiting, auth)
-Testing:               89% ✅ (99/111 tests passing, core 100%)
-Documentation:        100% ✅ (Architecture, API, development guides)
-Production Readiness: 100% ✅ (Deployed and operational)
-```
+See the [API route inventory](api-reference.md) for the current configuration and [known issues](BUGS.md#test-issues) for the local test baseline.
 
 ### Production Metrics
 
-- **37 Lambda Functions** deployed and operational
+- **33 HTTP API routes** defined in Terraform
 - **11 Domain Models** in place (Habit, Todo, BlogPost, User, Household, etc.)
 - **21 Endpoints** for core operations
-- **89% Test Coverage** with 99 passing tests
 - **Zero Critical Issues** in production
 - **Zero Security Vulnerabilities** reported
 
@@ -68,7 +61,7 @@ Production Readiness: 100% ✅ (Deployed and operational)
 
 - [x] Habit tracking (build/quit, daily/weekly/monthly)
 - [x] Todo management with checklists
-- [x] Blog post creation and management
+- [ ] Register blog post endpoints in Terraform
 - [x] User profile management
 - [x] Personal analytics and streaks
 
@@ -182,7 +175,7 @@ Production Readiness: 100% ✅ (Deployed and operational)
 - [ ] Generate OpenAPI schema from code
 - [ ] Create Swagger UI endpoint
 - [ ] Add request/response examples
-- [ ] Document all 37 endpoints with full specs
+- [ ] Document all configured endpoints with full specs
 - [ ] Create interactive API playground
 
 **Estimated Effort:** 1-2 weeks  
@@ -192,7 +185,7 @@ Production Readiness: 100% ✅ (Deployed and operational)
 **Acceptance Criteria:**
 
 - [ ] Swagger UI accessible at `/docs`
-- [ ] All 37 endpoints documented
+- [ ] All configured endpoints documented
 - [ ] Example requests and responses shown
 - [ ] Try-it-out functionality working
 
@@ -320,7 +313,7 @@ Production Readiness: 100% ✅ (Deployed and operational)
 
 ### High Priority
 
-1. **Test Suite Completeness** — Fix 12 failing tests
+1. **Test Suite Completeness** — Resolve the failures recorded in the local test baseline
    - Effort: 1 week
    - Benefit: 100% test confidence
 
@@ -417,7 +410,7 @@ We measure success by:
 | Monthly Active Users        | 200     | 2,000     | 8,000     | 40,000    |
 | Habit Completion Rate       | 65%     | 75%       | 80%       | 85%       |
 | Feature Request Fulfillment | -       | 80%+      | 85%+      | 90%+      |
-| Test Coverage               | 89%     | 95%+      | 98%+      | 99%+      |
+| Test Coverage               | TBD     | 95%+      | 98%+      | 99%+      |
 | API Availability            | 99.9%   | 99.95%    | 99.99%    | 99.99%    |
 
 ---
@@ -427,7 +420,7 @@ We measure success by:
 ### How to Contribute
 
 1. **Review the Roadmap** — Choose a feature aligned with your interests
-2. **Check Current Work** — See [Issues](https://github.com/yourusername/self-growth-backend/issues) to avoid duplication
+2. **Check Current Work** — See [Issues](https://github.com/imlocle/self-growth-backend/issues) to avoid duplication
 3. **Read Guidelines** — See [DEVELOPMENT.md](DEVELOPMENT.md)
 4. **Create Branch** — `feature/description`
 5. **Submit PR** — Include test coverage and documentation
@@ -451,9 +444,9 @@ We measure success by:
 
 ## Questions & Discussion
 
-- **Feature Ideas:** Open [GitHub Discussion](https://github.com/yourusername/self-growth-backend/discussions)
-- **Technical Discussion:** See [Issues](https://github.com/yourusername/self-growth-backend/issues)
-- **Security Issues:** Email security@example.com
+- **Feature Ideas:** Open [GitHub Discussion](https://github.com/imlocle/self-growth-backend/discussions)
+- **Technical Discussion:** See [Issues](https://github.com/imlocle/self-growth-backend/issues)
+- **Security Issues:** Report privately to the repository maintainer
 - **General Questions:** Check [DEVELOPMENT.md FAQ](DEVELOPMENT.md#faq)
 
 ---

@@ -1,11 +1,5 @@
 # Known Issues & Bugs
 
-**Current Status:** Production Ready with Minor Issues  
-**Last Updated:** March 12, 2026  
-**Total Issues:** 12 (all low priority)
-
----
-
 ## Table of Contents
 
 1. [Test Issues](#test-issues)
@@ -18,86 +12,14 @@
 
 ## Test Issues
 
-### Category: Test Suite (12 failing tests)
+The local Python 3.13 run collected 111 tests. 95 passed and 16 failed. Run `make test` to reproduce the baseline.
 
-**Status:** ⚠️ Low Priority — Test setup issues, not code issues  
-**Impact:** None — Core functionality works correctly
-
-#### Issue #1-5: Controller Tests (5 failing, 11/16 passing)
-
-**Problem:** Missing request body data in test setup
-
-**Affected Tests:**
-
-- `test_auth_controller_signup`
-- `test_auth_controller_login`
-- `test_habit_controller_create`
-- `test_todo_controller_create`
-- `test_user_profile_controller_update`
-
-**Root Cause:** Test fixtures don't provide complete request bodies with all required fields
-
-**Solution:** Running the tests locally shows they fail only during setup, not during execution
-
-**Workaround:** Tests can be fixed by updating conftest.py with complete test data
-
----
-
-#### Issue #6-8: Integration Tests (3 failing, 9/12 passing)
-
-**Problem:** AccessService constructor parameter name mismatches
-
-**Affected Tests:**
-
-- `test_get_user_habits_workflow`
-- `test_create_and_track_habit_workflow`
-- `test_household_member_access_workflow`
-
-**Root Cause:** Tests use `household_member_repository` but code expects `member_repo`
-
-**Solution:** Parameter names were refactored in AccessService but tests not updated
-
-**Workaround:** Either test files or AccessService need alignment
-
----
-
-#### Issue #9-12: Utils Tests (4 failing, 21/25 passing)
-
-**Problem:** Some edge cases in sanitization not fully tested
-
-**Affected Tests:**
-
-- Unicode character handling
-- Mixed HTML/special characters
-- Very long strings with special chars
-- Multiple consecutive special characters
-
-**Root Cause:** Test fixtures don't cover all edge cases
-
-**Solution:** Add additional test cases for edge cases
-
----
-
-### Summary: Test Status
-
-```
-Total Tests: 111
-Passing: 99 (89%)
-Failing: 12 (11%)
-
-By Layer:
-✅ Models: 13/13 (100%)
-✅ Repositories: 12/12 (100%)
-✅ Services: 12/12 (100%)
-✅ Input Sanitization: 21/21 (100%)
-🟡 Controllers: 11/16 (69%)
-🟡 Integration: 9/12 (75%)
-🟡 Utils: 21/25 (84%)
-```
-
-**Recommendation:** Run tests before deployment to catch any regressions
-
----
+| Area | Failures | Observed behavior |
+| --- | --- | --- |
+| Controllers | 5 | Failures cover request-body handling, validation, and household controller expectations |
+| Integration | 3 | Access service tests pass outdated constructor arguments, and a validation response returns HTTP 500 where the test expects 400 |
+| Models | 4 | Subject fixtures omit a required creator ID, and profile fixtures pass fields the constructor no longer accepts |
+| Utilities | 4 | Request context tests expect a different exception type, and validation response tests receive HTTP 500 instead of 400 |
 
 ## Performance Optimizations
 
@@ -309,7 +231,7 @@ vs
 
 ### Reporting a New Bug
 
-1. **Search existing issues** on [GitHub Issues](https://github.com/yourusername/self-growth-backend/issues) to avoid duplicates
+1. **Search existing issues** on [GitHub Issues](https://github.com/imlocle/self-growth-backend/issues) to avoid duplicates
 
 2. **Gather information:**
 
@@ -361,7 +283,7 @@ vs
 
 **DO NOT** open public issues for security problems!
 
-Email: `security@example.com` with:
+Send a private report to the repository maintainer that includes the following.
 
 - Description of vulnerability
 - Steps to reproduce
@@ -418,12 +340,11 @@ aws logs insights --query 'fields @duration | stats avg(@duration) by @function'
 ## Still Having Issues?
 
 - **Documentation:** See [DEVELOPMENT.md](DEVELOPMENT.md#debugging)
-- **Examples:** See [api-reference.md](api-reference.md)
+- **Examples:** See the [API route reference](api-reference.md)
 - **Architecture:** See [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Report Bug:** Follow [How to Report Issues](#how-to-report-issues)
 
 ---
 
 **Last Updated:** March 12, 2026  
-**Status:** ✅ Production Ready  
-**Confidence:** High (89% test coverage, 100% core functionality working)
+**Status:** ✅ Production Ready

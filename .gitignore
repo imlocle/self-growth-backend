@@ -218,4 +218,9 @@ terraform/builds/*.zip
 
 # Build artifacts
 *.zip
+
+# OS metadata
 .DS_Store
+._*
+Thumbs.db
+Desktop.ini
