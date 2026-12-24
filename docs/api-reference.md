@@ -2,7 +2,7 @@
 
 These methods and paths are defined in Terraform. For request and response fields, follow the linked Lambda module to its handler and controller. Confirm the API base URL and stage for the environment you intend to use.
 
-The Gateway authorizer column reflects the checked-in route resources. The three legacy read and update habit routes omit an explicit JWT authorizer and use different paths from the scoped create and delete routes. Review this discrepancy when coordinating backend and client changes.
+Protected routes accept a Cognito access token in the Authorization header. The gateway verifies the JWT, and Lambda uses its `sub` claim as the caller identity. Request bodies are JSON objects. Public authentication forms and the resource routes use camelCase JSON keys.
 
 | Area | Method and path | Gateway authorizer | Terraform module |
 | --- | --- | --- | --- |
@@ -31,11 +31,60 @@ The Gateway authorizer column reflects the checked-in route resources. The three
 | Todos | `POST /households/{householdId}/subjects/{subjectId}/todos` | JWT | [create_todo](../terraform/modules/lambda/todos/create_todo/main.tf) |
 | Todos | `PUT /households/{householdId}/subjects/{subjectId}/todos/{todoId}` | JWT | [update_todo](../terraform/modules/lambda/todos/update_todo/main.tf) |
 | Habits | `DELETE /households/{householdId}/subjects/{subjectId}/habits/{habitId}` | JWT | [delete_habit](../terraform/modules/lambda/habits/delete_habit/main.tf) |
-| Habits | `GET /habit/{habitId}` | Unset | [get_habit](../terraform/modules/lambda/habits/get_habit/main.tf) |
-| Habits | `GET /habits` | Unset | [get_all_habit](../terraform/modules/lambda/habits/get_all_habit/main.tf) |
+| Habits | `GET /households/{householdId}/subjects/{subjectId}/habits/{habitId}` | JWT | [get_habit](../terraform/modules/lambda/habits/get_habit/main.tf) |
+| Habits | `GET /households/{householdId}/subjects/{subjectId}/habits` | JWT | [get_all_habit](../terraform/modules/lambda/habits/get_all_habit/main.tf) |
 | Habits | `POST /households/{householdId}/subjects/{subjectId}/habits` | JWT | [create_habit](../terraform/modules/lambda/habits/create_habit/main.tf) |
-| Habits | `PUT /habit/{habitId}` | Unset | [update_habit](../terraform/modules/lambda/habits/update_habit/main.tf) |
+| Habits | `PUT /households/{householdId}/subjects/{subjectId}/habits/{habitId}` | JWT | [update_habit](../terraform/modules/lambda/habits/update_habit/main.tf) |
 | Habit events and analytics | `GET /households/{householdId}/subjects/{subjectId}/habits/{habitId}/analytics` | JWT | [get_habit_analytics](../terraform/modules/lambda/habit_events/get_habit_analytics/main.tf) |
 | Habit events and analytics | `GET /households/{householdId}/subjects/{subjectId}/habits/{habitId}/events` | JWT | [get_all_habit_events](../terraform/modules/lambda/habit_events/get_all_habit_events/main.tf) |
 | Habit events and analytics | `GET /households/{householdId}/subjects/{subjectId}/habits/{habitId}/events/{periodKey}` | JWT | [get_habit_event](../terraform/modules/lambda/habit_events/get_habit_event/main.tf) |
 | Habit events and analytics | `POST /households/{householdId}/subjects/{subjectId}/habits/{habitId}/events` | JWT | [create_habit_event](../terraform/modules/lambda/habit_events/create_habit_event/main.tf) |
+
+## Success and error examples
+
+Submit this body to `POST /households` with an authenticated request.
+
+```json
+{"name":"Example household"}
+```
+
+HTTP 201 returns the new household. The creator's owner membership is written in the same transaction.
+
+```json
+{
+  "id": "household-demo",
+  "entity": "Household",
+  "name": "Example household",
+  "ownerUserId": "user-demo",
+  "dateCreated": "2026-12-24T16:00:00Z",
+  "dateModified": "2026-12-24T16:00:00Z"
+}
+```
+
+A missing title on habit creation returns HTTP 400.
+
+```json
+{
+  "error": "VALIDATION_ERROR",
+  "message": "Required field 'title' is missing",
+  "details": {"field": "title"}
+}
+```
+
+| Status | When returned |
+| --- | --- |
+| 200 | Successful reads, updates, and authentication operations including signup |
+| 201 | Application resource creation |
+| 204 | Resource deletion, with an empty response body |
+| 400 | Malformed or non-object JSON, missing required fields, invalid field values or list parameters |
+| 401 | Missing authenticated identity or invalid Cognito credentials |
+| 403 | Authenticated caller lacks household or role access |
+| 404 | A requested item or parent scope is missing after the applicable access check |
+| 409 | A conditional write conflicts with an existing membership, profile, or habit period |
+| 500 / 502 | Unexpected internal failure or mapped upstream service failure |
+
+Errors produced by API Gateway itself can have a different envelope. Habit, todo, and event lists return `{"items": [], "nextToken": null}` for a final empty page. Send a returned token as `nextToken` on the next request with the same scope and filters. Optional `limit` accepts 1 to 100. These list operations also accept `status`, and todo lists accept `sortBy` as `date_due` or `date_modified`.
+
+The companion client already uses the scoped habit routes. Callers of the obsolete unscoped habit URLs must use the household and subject in the URL and send a Cognito token. Clients should use the HTTP status for branching and `message` for display. Login includes `expiresIn` and retains the former `expiresTn` field for compatibility.
+
+The current mobile list types for habits and todos still name the cursor `lastEvaluatedKey`. Use `nextToken` when adding pagination to those screens. The subject type can be widened to allow `createdByUserId: null` for older records.

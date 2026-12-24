@@ -1,14 +1,12 @@
 from datetime import datetime, timezone
 
-from botocore.exceptions import ClientError
-
+from models.enum import HabitCounterEnum, HabitStatusEnum
+from models.errors import NotFoundError
 from models.habit_event import HabitEvent
-from models.enum import HabitCounterEnum
 from repositories.habit_event_repository import HabitEventRepository
 from repositories.habit_repository import HabitRepository
 from services.access_service import AccessService
-from models.errors import NotFoundError
-from utils.helper import generate_id, utc_now_iso
+from utils.helper import generate_id, habit_period_key, utc_now_iso
 
 
 class HabitEventService:
@@ -38,13 +36,13 @@ class HabitEventService:
         habit_item = self.habit_repo.get(
             household_id=household_id, subject_id=subject_id, habit_id=habit_id
         )
-        if not habit_item:
+        if not habit_item or habit_item.get("status") == HabitStatusEnum.DELETED:
             raise NotFoundError("Habit not found")
 
         counter = HabitCounterEnum(
             habit_item.get("counter", HabitCounterEnum.DAILY.value)
         )
-        period_key = self._period_key(counter=counter)
+        period_key = habit_period_key(counter, datetime.now(timezone.utc))
 
         now = utc_now_iso()
         event = HabitEvent(
@@ -58,39 +56,9 @@ class HabitEventService:
             **data,
         )
 
-        try:
-            self.event_repo.create(event)
-        except ClientError as e:
-            if (
-                e.response.get("Error", {}).get("Code")
-                == "ConditionalCheckFailedException"
-            ):
-                raise ValueError("Event already exists for this period") from e
-            raise
-
+        self.event_repo.create(event)
         return event
 
-    def _period_key(self, counter: HabitCounterEnum) -> str:
-        """
-        Converts "now" into the period key for daily/weekly/monthly habits.
-        Daily:   YYYY-MM-DD
-        Weekly:  YYYY-Www (ISO week)
-        Monthly: YYYY-MM
-        """
-        now = datetime.now(timezone.utc)
-
-        if counter == HabitCounterEnum.DAILY:
-            return now.strftime("%Y-%m-%d")
-
-        if counter == HabitCounterEnum.WEEKLY:
-            year, week, _ = now.isocalendar()
-            return f"{year}-W{week:02d}"
-
-        if counter == HabitCounterEnum.MONTHLY:
-            return now.strftime("%Y-%m")
-
-        # default fallback
-        return now.strftime("%Y-%m-%d")
     def get(
         self,
         user_id: str,
@@ -135,6 +103,11 @@ class HabitEventService:
             household_id=household_id, subject_id=subject_id
         )
 
+        if not self.habit_repo.get(
+            household_id=household_id, subject_id=subject_id, habit_id=habit_id
+        ):
+            raise NotFoundError("Habit not found", resource_type="habit")
+
         filter_expr = None
         expr_names = None
         expr_values = None
@@ -158,5 +131,3 @@ class HabitEventService:
             "items": items,
             "lastEvaluatedKey": response.get("lastEvaluatedKey"),
         }
-
-

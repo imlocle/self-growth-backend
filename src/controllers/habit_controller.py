@@ -1,20 +1,24 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from controllers.base_controller import BaseController
+from models.enum import HabitStatusEnum
 from models.habit import Habit
 from services.habit_service import HabitService
+from utils.validation import Validator, validate_habit_data
 
 
 class HabitController(BaseController):
-    def __init__(self, event: Dict[str, Any], request_context=None, habit_service: HabitService = None):
-        super().__init__(event=event, request_context=request_context, require_auth=True)
+    def __init__(
+        self,
+        event: Dict[str, Any],
+        request_context=None,
+        habit_service: HabitService = None,
+    ):
+        super().__init__(
+            event=event, request_context=request_context, require_auth=True
+        )
 
         self.habit_service = habit_service or HabitService()
-        self.habit_id = self._get_habit_id()
-
-    def _get_habit_id(self) -> Optional[str]:
-        path = self.event.get("pathParameters") or {}
-        return path.get("habitId")
 
     def create(self) -> Habit:
         household_id = self.require_household_id()
@@ -36,7 +40,7 @@ class HabitController(BaseController):
             user_id=self.auth_user.user_id,
             household_id=household_id,
             subject_id=subject_id,
-            habit_id=self.habit_id,
+            habit_id=self.request_context.require_habit_id(),
         )
 
     def get_all(self) -> Dict[str, Any]:
@@ -44,8 +48,14 @@ class HabitController(BaseController):
         subject_id = self.require_subject_id()
 
         pagination = self.get_pagination_params()
+        status = pagination.get("status")
+        if status is not None:
+            Validator.validate_enum(
+                status, "status", [entry.value for entry in HabitStatusEnum]
+            )
 
         from utils.helper import decode_next_token, encode_next_token
+
         next_token = decode_next_token(pagination.get("next_token"))
 
         response = self.habit_service.get_all(
@@ -54,7 +64,7 @@ class HabitController(BaseController):
             subject_id=subject_id,
             limit=pagination.get("limit"),
             next_token=next_token,
-            status=pagination.get("status"),
+            status=status,
         )
         return {
             "items": [i.to_dict() for i in response.get("items")],
@@ -69,8 +79,8 @@ class HabitController(BaseController):
             user_id=self.auth_user.user_id,
             household_id=household_id,
             subject_id=subject_id,
-            habit_id=self.habit_id,
-            data=self.body,
+            habit_id=self.request_context.require_habit_id(),
+            data=validate_habit_data(self.body),
         )
 
     def delete(self) -> None:
@@ -81,5 +91,5 @@ class HabitController(BaseController):
             user_id=self.auth_user.user_id,
             household_id=household_id,
             subject_id=subject_id,
-            habit_id=self.habit_id,
+            habit_id=self.request_context.require_habit_id(),
         )

@@ -18,7 +18,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install install-dev test check build \
+.PHONY: help install install-dev test lint check demo build \
         deploy clean nuke check-aws-credentials \
         zip-all zip-layer generate-backend-config terraform-init terraform-apply \
         rebuild-layer rebuild-zips \
@@ -39,7 +39,7 @@ BUILD_DIR = $(TERRAFORM_DIR)/builds
 
 LAYER_DIR = lambda_layer/python
 LAYER_ZIP = $(BUILD_DIR)/python.zip
-BACKEND_CONFIG_TMP = $(TERRAFORM_DIR)/backend.auto.hcl
+BACKEND_CONFIG_TMP = $(TERRAFORM_DIR)/backend.$(ENV).auto.hcl
 
 # List all Lambda logical names (WITHOUT env suffix or .zip)
 LAMBDAS = create-todo get-todo get-all-todo update-todo delete-todo \
@@ -56,20 +56,23 @@ REQ_FILE = src/requirements.txt
 
 # All source files (used as a coarse dependency signal for zips)
 # NOTE: This will rebuild ALL lambda zips when any src file changes.
-SRC_FILES := $(shell find src -type f)
+SRC_FILES := $(shell find src -type f -name '*.py' -o -type d ! -name __pycache__)
+PYTHON_FILES = src tests scripts
 
 help:
 	@echo "Self-Growth Backend | Build and Development"
 	@echo "  make install                    Install Python and test dependencies (also make install-dev)"
 	@echo "  make test                       Run pytest (pass options with PYTEST_ARGS)"
-	@echo "  make check                      Run the local test suite"
+	@echo "  make check                      Run lint, formatting, imports, docs, and tests"
+	@echo "  make lint                       Run Ruff lint and formatting checks"
+	@echo "  make demo                       Run a synthetic workflow with mocked DynamoDB"
 	@echo "  make build ENV=dev              Package Lambda code and layer (Docker)"
 	@echo "  make zip-create-todo ENV=dev    Package a single Lambda"
 	@echo "  make clean                      Remove generated artifacts and backend config"
 	@echo "  make deploy ENV=dev             Apply Terraform to AWS (requires authorization)"
 
 install:
-	$(PYTHON) -m pip install -r $(REQ_FILE)
+	$(PYTHON) -m pip install -r requirements-dev.txt
 
 install-dev: install
 
@@ -78,7 +81,15 @@ test:
 	AWS_DEFAULT_REGION=$(REGION) AWS_EC2_METADATA_DISABLED=true \
 	$(PYTHON) -m pytest $(PYTEST_ARGS)
 
-check: test
+lint:
+	$(PYTHON) -m ruff check $(PYTHON_FILES)
+	$(PYTHON) -m ruff format --check $(PYTHON_FILES)
+
+check: lint test
+	PYTHONPATH=src $(PYTHON) -m scripts.check_project
+
+demo:
+	PYTHONPATH=src $(PYTHON) -m scripts.demo
 
 build: zip-all
 
@@ -100,7 +111,7 @@ clean:
 
 # Full reset (use when terraform init/cache gets weird)
 nuke: clean
-	rm -rf $(TERRAFORM_DIR)/.terraform $(TERRAFORM_DIR)/.terraform.lock.hcl
+	rm -rf $(TERRAFORM_DIR)/.terraform
 
 #####################################
 # AWS Credentials Check
@@ -139,8 +150,8 @@ check-aws-credentials:
 # Backend config (file target)
 #####################################
 
-# Create backend config file (only updates if target is missing or ENV changes via nuke/clean)
-$(BACKEND_CONFIG_TMP):
+# Generate a partial backend config per environment.
+$(BACKEND_CONFIG_TMP): makefile
 	@echo "bucket = \"$(PROJECT_NAME)-terraform-state-bucket\"" > $(BACKEND_CONFIG_TMP)
 	@echo "key    = \"$(PROJECT_NAME)/$(ENV)/terraform.tfstate\"" >> $(BACKEND_CONFIG_TMP)
 	@echo "region = \"$(REGION)\"" >> $(BACKEND_CONFIG_TMP)
@@ -152,20 +163,22 @@ generate-backend-config: $(BACKEND_CONFIG_TMP)
 #####################################
 
 # Marker file to avoid re-installing deps when requirements.txt hasn't changed
-$(LAYER_DIR)/.built: $(REQ_FILE)
+$(LAYER_DIR)/.built: $(REQ_FILE) makefile
 	rm -rf $(LAYER_DIR)
 	mkdir -p $(LAYER_DIR)
 	docker run --rm \
 		--platform linux/amd64 \
-		-v $(CURDIR)/src:/var/task \
-		-v $(CURDIR)/$(LAYER_DIR):/lambda/python \
+		-v "$(CURDIR)/src:/var/task:ro" \
+		-v "$(CURDIR)/$(LAYER_DIR):/lambda/python" \
 		$(PYTHON_LAYER_IMAGE) \
 		/bin/sh -c "pip3 install -r /var/task/requirements.txt -t /lambda/python --no-cache-dir"
 	@touch $@
 
 # Zip the layer only when deps were rebuilt
-$(LAYER_ZIP): $(BUILD_DIR) $(LAYER_DIR)/.built
-	cd lambda_layer && zip -r ../$(LAYER_ZIP) python > /dev/null
+$(LAYER_ZIP): $(LAYER_DIR)/.built makefile | $(BUILD_DIR)
+	rm -f $(LAYER_ZIP).tmp.zip
+	cd lambda_layer && zip -rq ../$(LAYER_ZIP).tmp.zip python -x '*/__pycache__/*' '*/.built'
+	mv $(LAYER_ZIP).tmp.zip $(LAYER_ZIP)
 
 zip-layer: $(LAYER_ZIP)
 
@@ -175,8 +188,10 @@ zip-layer: $(LAYER_ZIP)
 
 # File target for each lambda zip
 # Produces: terraform/builds/self-growth-<lambda>-<env>.zip
-$(BUILD_DIR)/$(PROJECT_NAME)-%-$(ENV).zip: $(BUILD_DIR) $(SRC_FILES)
-	cd src && zip -r ../$@ . > /dev/null
+$(BUILD_DIR)/$(PROJECT_NAME)-%-$(ENV).zip: $(SRC_FILES) makefile | $(BUILD_DIR)
+	rm -f $@.tmp.zip
+	cd src && zip -rq ../$@.tmp.zip . -i '*.py' -x '*/__pycache__/*'
+	mv $@.tmp.zip $@
 
 # Convenience: "make zip-create-todo ENV=dev"
 zip-%: $(BUILD_DIR)/$(PROJECT_NAME)-%-$(ENV).zip
@@ -199,12 +214,14 @@ terraform-apply:
 # Deploy
 #####################################
 
-deploy: zip-all terraform-init terraform-apply
+deploy: zip-all terraform-init
+	$(MAKE) terraform-apply ENV=$(ENV)
 	@echo "🚀 Deployed $(PROJECT_NAME) to environment: $(ENV)"
 
 # Convenience: deploy a single lambda zip, then apply
 # (Terraform will update only what changed via source_code_hash)
-deploy-%: zip-% terraform-init terraform-apply
+deploy-%: zip-% terraform-init
+	$(MAKE) terraform-apply ENV=$(ENV)
 	@echo "🚀 Deployed lambda '$*' to environment: $(ENV)"
 
 #####################################

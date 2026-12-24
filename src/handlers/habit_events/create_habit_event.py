@@ -14,12 +14,11 @@ class CreateHabitEventHandler(BaseHandler):
 
     def __init__(self, event: Dict[str, Any]):
         super().__init__(event)
-        self.controller = HabitEventController(event, request_context=self.request_context)
+        self.controller = HabitEventController(
+            event, request_context=self.request_context
+        )
 
     def handler(self):
-        return self.handle_with_logging("create_habit_event", self._create)
-
-    def _create(self):
         item = self.controller.create()
         return success_response(body=item.to_dict(), status_code=201)
 

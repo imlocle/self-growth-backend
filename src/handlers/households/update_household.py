@@ -14,12 +14,11 @@ class UpdateHouseholdHandler(BaseHandler):
 
     def __init__(self, event: Dict[str, Any]):
         super().__init__(event)
-        self.controller = HouseholdController(event, request_context=self.request_context)
+        self.controller = HouseholdController(
+            event, request_context=self.request_context
+        )
 
     def handler(self):
-        return self.handle_with_logging("update_household", self._update)
-
-    def _update(self):
         item = self.controller.update()
         return success_response(body=item.to_dict())
 

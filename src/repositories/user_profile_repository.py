@@ -1,29 +1,33 @@
-from typing import Any, Dict
+from __future__ import annotations
 
-from mypy_boto3_dynamodb.type_defs import (
-    PutItemInputTablePutItemTypeDef,
-    GetItemInputTableGetItemTypeDef,
-)
+from typing import TYPE_CHECKING, Any, Dict
 
 from models.user_profile import UserProfile
 from repositories.base_repository import BaseRepository
 from utils.helper import utc_now_iso
 
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.type_defs import (
+        GetItemInputTableGetItemTypeDef,
+        PutItemInputTablePutItemTypeDef,
+    )
+
 
 class UserProfileRepository(BaseRepository):
     def create(self, user_profile: UserProfile) -> None:
-        put_params: PutItemInputTablePutItemTypeDef = {
-            "Item": {
+        self.dynamodb_service.put_new(
+            {
                 "pk": f"AUTHUSER#{user_profile.id}",
-                "sk": f"META#PROFILE",
+                "sk": "META#PROFILE",
                 **user_profile.to_dynamo(),
-            }
-        }
-        self.dynamodb_service.put(put_params)
+            },
+            "User already has a profile",
+        )
 
     def get(self, user_id: str) -> Dict[str, Any] | None:
         get_params: GetItemInputTableGetItemTypeDef = {
-            "Key": {"pk": f"AUTHUSER#{user_id}", "sk": f"META#PROFILE"}
+            "Key": {"pk": f"AUTHUSER#{user_id}", "sk": "META#PROFILE"},
+            "ConsistentRead": True,
         }
         return self.dynamodb_service.get(get_params)
 
@@ -32,7 +36,7 @@ class UserProfileRepository(BaseRepository):
         put_params: PutItemInputTablePutItemTypeDef = {
             "Item": {
                 "pk": f"AUTHUSER#{user_profile.id}",
-                "sk": f"META#PROFILE",
+                "sk": "META#PROFILE",
                 **user_profile.to_dynamo(),
             }
         }

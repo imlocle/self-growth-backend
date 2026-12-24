@@ -14,12 +14,11 @@ class GetHabitEventHandler(BaseHandler):
 
     def __init__(self, event: Dict[str, Any]):
         super().__init__(event)
-        self.controller = HabitEventController(event, request_context=self.request_context)
+        self.controller = HabitEventController(
+            event, request_context=self.request_context
+        )
 
     def handler(self):
-        return self.handle_with_logging("get_habit_event", self._get)
-
-    def _get(self):
         item = self.controller.get()
         return success_response(body=item.to_dict())
 

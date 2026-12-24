@@ -3,10 +3,14 @@ Shared RequestContext for extracting and managing Lambda event context.
 Used by both Handlers (for logging) and Controllers (for business logic).
 """
 
+import base64
+import binascii
 import json
-from typing import Dict, Any, Optional
+from collections.abc import Mapping
+from typing import Any, Dict, Optional
+
 from models.auth import AuthUser
-from utils.error_handler import log_error_with_context
+from models.errors import AuthenticationError, ValidationError
 from utils.helper import to_snake_case
 
 
@@ -33,7 +37,6 @@ class RequestContext:
         self._query_params_cache: Optional[Dict[str, Any]] = None
         self._body_cache: Optional[Dict[str, Any]] = None
         self._auth_user_cache: Optional[AuthUser] = None
-        self._logging_context_cache: Optional[Dict[str, Any]] = None
 
     # =========================================================================
     # Core Properties (Lazy-loaded and cached)
@@ -43,12 +46,10 @@ class RequestContext:
     def claims(self) -> Dict[str, Any]:
         """JWT claims from the authorizer"""
         if self._claims_cache is None:
-            self._claims_cache = (
-                self.event.get("requestContext", {})
-                .get("authorizer", {})
-                .get("jwt", {})
-                .get("claims", {})
-            ) or {}
+            context = self.event
+            for key in ("requestContext", "authorizer", "jwt", "claims"):
+                context = context.get(key) if isinstance(context, Mapping) else None
+            self._claims_cache = dict(context) if isinstance(context, Mapping) else {}
         return self._claims_cache
 
     @property
@@ -69,17 +70,28 @@ class RequestContext:
     def body(self) -> Dict[str, Any]:
         """Parsed request body with snake_case keys"""
         if self._body_cache is None:
-            raw_body = self.event.get("body") or "{}"
-            try:
-                parsed = json.loads(raw_body)
-                # Convert keys to snake_case
-                self._body_cache = (
-                    {to_snake_case(k): v for k, v in parsed.items()}
-                    if isinstance(parsed, dict)
-                    else {}
-                )
-            except json.JSONDecodeError:
+            raw_body = self.event.get("body")
+            if raw_body is None or raw_body == "":
                 self._body_cache = {}
+                return self._body_cache
+            try:
+                if self.event.get("isBase64Encoded"):
+                    raw_body = base64.b64decode(raw_body, validate=True)
+                parsed = json.loads(raw_body)
+            except (ValueError, TypeError, binascii.Error) as error:
+                raise ValidationError(
+                    "Request body must be valid JSON", field="body"
+                ) from error
+            if not isinstance(parsed, dict):
+                raise ValidationError(
+                    "Request body must be a JSON object", field="body"
+                )
+            normalized = {to_snake_case(key): value for key, value in parsed.items()}
+            if len(normalized) != len(parsed):
+                raise ValidationError(
+                    "Request body contains ambiguous field names", field="body"
+                )
+            self._body_cache = normalized
         return self._body_cache
 
     @property
@@ -131,7 +143,8 @@ class RequestContext:
     @property
     def request_id(self) -> Optional[str]:
         """AWS request ID"""
-        return self.event.get("requestContext", {}).get("requestId")
+        context = self.event.get("requestContext")
+        return context.get("requestId") if isinstance(context, Mapping) else None
 
     @property
     def http_method(self) -> Optional[str]:
@@ -146,44 +159,6 @@ class RequestContext:
         return self.event.get("requestContext", {}).get("path") or self.event.get(
             "rawPath"
         )
-
-    # =========================================================================
-    # Logging Context (For error handling)
-    # =========================================================================
-
-    @property
-    def logging_context(self) -> Dict[str, Any]:
-        """
-        Context dictionary optimized for logging.
-        Includes all relevant request information with snake_case keys.
-        """
-        if self._logging_context_cache is None:
-            context = {
-                "user_id": self.user_id,
-                "email": self.email,
-                "request_id": self.request_id,
-                "http_method": self.http_method,
-                "path": self.path,
-                "household_id": self.household_id,
-                "subject_id": self.subject_id,
-                "todo_id": self.todo_id,
-                "habit_id": self.habit_id,
-            }
-
-            # Add query params if present
-            if self.query_params:
-                context["query_params"] = self.query_params
-
-            # Add body length for POST/PUT
-            if self.raw_body:
-                context["request_body_length"] = len(self.raw_body)
-
-            # Remove None values
-            self._logging_context_cache = {
-                k: v for k, v in context.items() if v is not None
-            }
-
-        return self._logging_context_cache
 
     # =========================================================================
     # Utility Methods
@@ -201,12 +176,10 @@ class RequestContext:
             Parameter value or None
 
         Raises:
-            ValueError: If required and missing
+            ValidationError: If required and missing
         """
         value = self.path_params.get(key)
         if required and not value:
-            from models.errors import ValidationError
-
             raise ValidationError(f"Missing required path parameter: {key}", field=key)
         return value
 
@@ -229,8 +202,6 @@ class RequestContext:
             AuthenticationError: If no authenticated user
         """
         if not self.auth_user:
-            from models.errors import AuthenticationError
-
             raise AuthenticationError("Authentication required")
         return self.auth_user
 
@@ -245,8 +216,6 @@ class RequestContext:
             ValidationError: If missing
         """
         if not self.household_id:
-            from models.errors import ValidationError
-
             raise ValidationError(
                 "Missing required path parameter: householdId", field="householdId"
             )
@@ -263,8 +232,6 @@ class RequestContext:
             ValidationError: If missing
         """
         if not self.subject_id:
-            from models.errors import ValidationError
-
             raise ValidationError(
                 "Missing required path parameter: subjectId", field="subjectId"
             )
@@ -281,8 +248,6 @@ class RequestContext:
             ValidationError: If missing
         """
         if not self.todo_id:
-            from models.errors import ValidationError
-
             raise ValidationError(
                 "Missing required path parameter: todoId", field="todoId"
             )
@@ -299,33 +264,10 @@ class RequestContext:
             ValidationError: If missing
         """
         if not self.habit_id:
-            from models.errors import ValidationError
-
             raise ValidationError(
                 "Missing required path parameter: habitId", field="habitId"
             )
         return self.habit_id
-
-    # =========================================================================
-    # Error Logging Integration
-    # =========================================================================
-
-    def log_error(self, error: Exception, operation: str, **additional_context):
-        """
-        Log error with full request context.
-
-        Args:
-            error: The exception to log
-            operation: Name of the operation that failed
-            **additional_context: Extra context to include
-        """
-        context = {**self.logging_context, **additional_context}
-        log_error_with_context(error, operation=operation, **context)
-
-
-# =========================================================================
-# Factory Function
-# =========================================================================
 
 
 def create_request_context(event: Dict[str, Any]) -> RequestContext:

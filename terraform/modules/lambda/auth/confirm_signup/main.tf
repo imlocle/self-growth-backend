@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 locals {
   name          = "${var.project_name}-${var.lambda_name}"
   function_name = "${local.name}-${var.environment}"

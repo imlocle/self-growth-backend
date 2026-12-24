@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-from models.enum import BlogStatusEnum, BlogVisibilityEnum
 from models.base_model import BaseModel
+from models.enum import BlogStatusEnum, BlogVisibilityEnum
 from utils.helper import parse_enum
 
 

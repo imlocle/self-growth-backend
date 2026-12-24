@@ -1,29 +1,40 @@
-from typing import Any, Dict
-from mypy_boto3_dynamodb.type_defs import (
-    PutItemInputTablePutItemTypeDef,
-    GetItemInputTableGetItemTypeDef,
-    QueryInputTableQueryTypeDef,
-    DeleteItemInputTableDeleteItemTypeDef,
-)
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Dict
 
 from models.household_member import HouseholdMember
 from repositories.base_repository import BaseRepository
 
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.type_defs import (
+        DeleteItemInputTableDeleteItemTypeDef,
+        GetItemInputTableGetItemTypeDef,
+        QueryInputTableQueryTypeDef,
+    )
+
 
 class HouseholdMemberRepository(BaseRepository):
     def create(self, member: HouseholdMember) -> None:
-        put_params: PutItemInputTablePutItemTypeDef = {
-            "Item": {
-                "pk": f"HOUSEHOLD#{member.household_id}",
+        self.dynamodb_service.put_new(
+            {
+                "pk": self.household_pk(member.household_id),
                 "sk": f"MEMBER#{member.user_id}",
                 **member.to_dynamo(),
-            }
+            },
+            "User is already a member of this household",
+        )
+
+    def iter_for_user(self, user_id: str):
+        request = {
+            "FilterExpression": "sk = :sk AND user_id = :uid",
+            "ExpressionAttributeValues": {":sk": f"MEMBER#{user_id}", ":uid": user_id},
         }
-        self.dynamodb_service.put(put_params)
+        return self.dynamodb_service.iter_items(self.dynamodb_service.scan, request)
 
     def get(self, household_id: str, user_id: str) -> Dict[str, Any] | None:
         get_params: GetItemInputTableGetItemTypeDef = {
-            "Key": {"pk": f"HOUSEHOLD#{household_id}", "sk": f"MEMBER#{user_id}"}
+            "Key": {"pk": f"HOUSEHOLD#{household_id}", "sk": f"MEMBER#{user_id}"},
+            "ConsistentRead": True,
         }
         return self.dynamodb_service.get(get_params)
 
@@ -36,11 +47,16 @@ class HouseholdMemberRepository(BaseRepository):
                 ":sk": "MEMBER#",
             },
         }
-        return self.dynamodb_service.query(query_params)
+        return {
+            "items": list(
+                self.dynamodb_service.iter_items(
+                    self.dynamodb_service.query, query_params
+                )
+            )
+        }
 
     def delete(self, household_id: str, user_id: str) -> None:
         delete_params: DeleteItemInputTableDeleteItemTypeDef = {
             "Key": {"pk": f"HOUSEHOLD#{household_id}", "sk": f"MEMBER#{user_id}"}
         }
         self.dynamodb_service.delete(delete_params)
-

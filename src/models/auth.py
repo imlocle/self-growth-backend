@@ -12,12 +12,12 @@ from typing import Any, Dict, Optional
 class AuthUser:
     """
     Authenticated user information.
-    
+
     Can be created from:
     - JWT claims (API Gateway authorizer)
     - Cognito GetUser API response
     """
-    
+
     user_id: str
     email: Optional[str] = None
     first_name: Optional[str] = None
@@ -29,13 +29,13 @@ class AuthUser:
     def from_claims(cls, claims: Dict[str, Any]) -> Optional["AuthUser"]:
         """
         Create AuthUser from JWT claims (API Gateway authorizer).
-        
+
         Args:
             claims: JWT claims dictionary from API Gateway authorizer
-            
+
         Returns:
             AuthUser instance or None if user_id not found
-            
+
         Example claims structure:
             {
                 "sub": "user-uuid",
@@ -46,10 +46,10 @@ class AuthUser:
                 ...
             }
         """
-        user_id = claims.get("sub") or claims.get("username")
-        if not user_id:
+        user_id = claims.get("sub")
+        if not isinstance(user_id, str) or not user_id.strip():
             return None
-        
+
         return cls(
             user_id=user_id,
             email=claims.get("email"),
@@ -63,13 +63,13 @@ class AuthUser:
     def from_cognito(cls, data: Dict[str, Any]) -> "AuthUser":
         """
         Create AuthUser from Cognito GetUser API response.
-        
+
         Args:
             data: Response from cognito_service.get_user()
-            
+
         Returns:
             AuthUser instance
-            
+
         Example data structure:
             {
                 "Username": "user-uuid",
@@ -84,7 +84,7 @@ class AuthUser:
         """
         attrs_list = data.get("UserAttributes", [])
         attrs = {a["Name"]: a["Value"] for a in attrs_list}
-        
+
         return cls(
             user_id=attrs.get("sub") or data.get("Username"),
             email=attrs.get("email"),
@@ -104,11 +104,11 @@ class AuthUser:
     def get_attribute(self, key: str, default: Any = None) -> Any:
         """
         Get a custom attribute from the attributes dictionary.
-        
+
         Args:
             key: Attribute key
             default: Default value if key not found
-            
+
         Returns:
             Attribute value or default
         """
@@ -121,7 +121,7 @@ class AuthUser:
     def to_dict(self) -> Dict[str, Any]:
         """
         Convert to dictionary for API responses.
-        
+
         Returns:
             Dictionary representation
         """

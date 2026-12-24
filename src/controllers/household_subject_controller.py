@@ -18,10 +18,12 @@ class HouseholdSubjectController(BaseController):
     def __init__(
         self,
         event: Dict[str, Any],
-        request_context: Optional[RequestContext]  = None,
+        request_context: Optional[RequestContext] = None,
         subject_service: Optional[HouseholdSubjectService] = None,
     ):
-        super().__init__(event=event, request_context=request_context, require_auth=True)
+        super().__init__(
+            event=event, request_context=request_context, require_auth=True
+        )
         self.subject_service = subject_service or HouseholdSubjectService()
 
     def create(self) -> HouseholdSubject:

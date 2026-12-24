@@ -1,5 +1,6 @@
 from controllers.habit_controller import HabitController
-from utils.response_util import success_response, error_response
+from handlers.base_handler import lambda_handler_with_errors
+from utils.response_util import success_response
 
 
 class CreateHabitHandler:
@@ -7,14 +8,10 @@ class CreateHabitHandler:
         self.controller = HabitController(event)
 
     def handler(self):
-        try:
-            item = self.controller.create()
-            return success_response(body=item.to_dict(), status_code=201)
-        except ValueError as e:
-            return error_response(message=str(e), status_code=400)
-        except Exception as e:
-            return error_response()
+        item = self.controller.create()
+        return success_response(body=item.to_dict(), status_code=201)
 
 
+@lambda_handler_with_errors("create_habit")
 def lambda_handler(event, context):
     return CreateHabitHandler(event).handler()

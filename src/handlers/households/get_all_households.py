@@ -14,12 +14,11 @@ class GetAllHouseholdsHandler(BaseHandler):
 
     def __init__(self, event: Dict[str, Any]):
         super().__init__(event)
-        self.controller = HouseholdController(event, request_context=self.request_context)
+        self.controller = HouseholdController(
+            event, request_context=self.request_context
+        )
 
     def handler(self):
-        return self.handle_with_logging("get_all_households", self._get_all)
-
-    def _get_all(self):
         result = self.controller.get_all()
         return success_response(body=result)
 

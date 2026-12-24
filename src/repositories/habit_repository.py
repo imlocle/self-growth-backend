@@ -1,14 +1,17 @@
-from typing import Any, Dict
+from __future__ import annotations
 
-from mypy_boto3_dynamodb.type_defs import (
-    PutItemInputTablePutItemTypeDef,
-    GetItemInputTableGetItemTypeDef,
-    QueryInputTableQueryTypeDef,
-)
+from typing import TYPE_CHECKING, Any, Dict
 
 from models.habit import Habit
 from repositories.base_repository import BaseRepository
 from utils.helper import utc_now_iso
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.type_defs import (
+        GetItemInputTableGetItemTypeDef,
+        PutItemInputTablePutItemTypeDef,
+        QueryInputTableQueryTypeDef,
+    )
 
 
 class HabitRepository(BaseRepository):
@@ -48,25 +51,29 @@ class HabitRepository(BaseRepository):
             ":pk": f"HOUSEHOLD#{household_id}",
             ":sk": f"SUBJECT#{subject_id}#HABIT#",
         }
-        
+
         if expression_attr_names:
             attr_names = {**attr_names, **expression_attr_names}
         if expression_attr_values:
             attr_values = {**attr_values, **expression_attr_values}
-        
+
         query_params: QueryInputTableQueryTypeDef = {
             "KeyConditionExpression": "#pk = :pk AND begins_with(#sk, :sk)",
             "ExpressionAttributeNames": attr_names,
             "ExpressionAttributeValues": attr_values,
         }
-        
+
         if limit:
             query_params["Limit"] = limit
         if next_token:
-            query_params["ExclusiveStartKey"] = next_token
+            query_params["ExclusiveStartKey"] = self.scope_cursor(
+                next_token, attr_values[":pk"], attr_values[":sk"]
+            )
+        # Event records share the habit prefix and carry a period key.
+        query_params["FilterExpression"] = "attribute_not_exists(period_key)"
         if filter_expression:
-            query_params["FilterExpression"] = filter_expression
-            
+            query_params["FilterExpression"] += f" AND ({filter_expression})"
+
         return self.dynamodb_service.query(query_params)
 
     def update(self, habit: Habit) -> None:

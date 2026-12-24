@@ -210,7 +210,12 @@ __marimo__/
 terraform/builds/
 lambda_layer/
 .terraform/
-*.hcl
+terraform/backend.*.hcl
+terraform/backend.auto.hcl
+*.tfvars
+*.tfvars.json
+.env.*
+!.env.example
 *.tfstate*
 
 # Ignore all zip files inside terraform/builds

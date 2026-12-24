@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from models.base_model import BaseModel
+from models.errors import ValidationError
 from utils.constants import NAME_REGEX, PHONE_REGEX, USERNAME_REGEX
 
 
@@ -30,37 +31,49 @@ class UserProfile(BaseModel):
 
         username = data.get("username")
         if not isinstance(username, str) or not username.strip():
-            raise ValueError("username is required and must be non-empty")
+            raise ValidationError(
+                "username is required and must be non-empty", field="username"
+            )
         if not re.match(USERNAME_REGEX, username):
-            raise ValueError(
-                "username must be 3-20 characters long and contain only letters, numbers, or underscores"
+            raise ValidationError(
+                "username must be 3-20 characters long and contain only letters, numbers, or underscores",
+                field="username",
             )
 
         first_name = data.get("first_name")
         if first_name is not None:
             if not isinstance(first_name, str) or not first_name.strip():
-                raise ValueError("first_name must be non-empty if provided")
+                raise ValidationError(
+                    "first_name must be non-empty if provided", field="first_name"
+                )
             if not re.match(NAME_REGEX, first_name):
-                raise ValueError(
-                    "first_name may only contain letters, spaces, apostrophes, or hyphens"
+                raise ValidationError(
+                    "first_name may only contain letters, spaces, apostrophes, or hyphens",
+                    field="first_name",
                 )
 
         last_name = data.get("last_name")
         if last_name is not None:
             if not isinstance(last_name, str) or not last_name.strip():
-                raise ValueError("last_name must be non-empty if provided")
+                raise ValidationError(
+                    "last_name must be non-empty if provided", field="last_name"
+                )
             if not re.match(NAME_REGEX, last_name):
-                raise ValueError(
-                    "last_name may only contain letters, spaces, apostrophes, or hyphens"
+                raise ValidationError(
+                    "last_name may only contain letters, spaces, apostrophes, or hyphens",
+                    field="last_name",
                 )
 
         phone_number = data.get("phone_number")
         if phone_number is not None:
             if not isinstance(phone_number, str) or not phone_number.strip():
-                raise ValueError("phone_number must be non-empty if provided")
+                raise ValidationError(
+                    "phone_number must be non-empty if provided", field="phone_number"
+                )
             if not re.match(PHONE_REGEX, phone_number):
-                raise ValueError(
-                    "phone_number must contain only digits (with optional +) and be 10-15 characters long"
+                raise ValidationError(
+                    "phone_number must contain only digits (with optional +) and be 10-15 characters long",
+                    field="phone_number",
                 )
 
         return {
@@ -82,7 +95,7 @@ class UserProfile(BaseModel):
             date_created=item["date_created"],
             date_modified=item["date_modified"],
         )
-    
+
     # email not included; managed by Cognito
     def to_dict(self) -> Dict[str, Any]:
         return {

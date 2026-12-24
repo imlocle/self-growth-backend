@@ -22,6 +22,7 @@ module "get_habit" {
   self_growth_table_id  = var.self_growth_table_id
   api_execution_arn     = var.api_execution_arn
   api_id                = var.api_id
+  authorizer_id         = var.authorizer_id
 }
 
 module "get_all_habit" {
@@ -34,6 +35,7 @@ module "get_all_habit" {
   self_growth_table_id  = var.self_growth_table_id
   api_execution_arn     = var.api_execution_arn
   api_id                = var.api_id
+  authorizer_id         = var.authorizer_id
 }
 
 module "update_habit" {
@@ -46,6 +48,7 @@ module "update_habit" {
   self_growth_table_id  = var.self_growth_table_id
   api_execution_arn     = var.api_execution_arn
   api_id                = var.api_id
+  authorizer_id         = var.authorizer_id
 }
 
 module "delete_habit" {

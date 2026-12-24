@@ -1,5 +1,7 @@
 # Interview Guide: Self-Growth Backend Deep Dive
 
+> Historical interview preparation notes. Use the current [README](README.md) and [repair record](docs/BUGS.md) for verified claims about features and testing. The figures and production-readiness statements below are unverified.
+
 **For**: Technical interviews showcasing this codebase  
 **Duration**: 20-45 minute deep dive  
 **Audience**: Senior engineers, architects, hiring managers

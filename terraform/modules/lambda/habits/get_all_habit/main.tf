@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 locals {
   name          = "${var.project_name}-${var.lambda_name}"
   function_name = "${local.name}-${var.environment}"
@@ -130,6 +128,9 @@ resource "aws_apigatewayv2_integration" "this" {
 
 resource "aws_apigatewayv2_route" "this" {
   api_id    = var.api_id
-  route_key = "GET /habits"
+  route_key = "GET /households/{householdId}/subjects/{subjectId}/habits"
   target    = "integrations/${aws_apigatewayv2_integration.this.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = var.authorizer_id
 }

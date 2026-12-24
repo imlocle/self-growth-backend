@@ -3,14 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from models.enum import DifficultyEnum, ToDoStatusEnum
 from models.base_model import BaseModel
+from models.enum import DifficultyEnum, ToDoStatusEnum
 
 
 @dataclass
 class ToDo(BaseModel):
     """ToDo entity representing a task for a subject"""
-    
+
     id: str
     title: str
     household_id: str
@@ -57,8 +57,12 @@ class ToDo(BaseModel):
             "title": self.title,
             "checklist": self.checklist,
             "description": self.description,
-            "difficulty": self.difficulty.value if isinstance(self.difficulty, DifficultyEnum) else self.difficulty,
-            "status": self.status.value if isinstance(self.status, ToDoStatusEnum) else self.status,
+            "difficulty": self.difficulty.value
+            if isinstance(self.difficulty, DifficultyEnum)
+            else self.difficulty,
+            "status": self.status.value
+            if isinstance(self.status, ToDoStatusEnum)
+            else self.status,
             "date_due": self.date_due,
             "date_created": self.date_created,
             "date_modified": self.date_modified,

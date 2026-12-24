@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 locals {
   name          = "${var.project_name}-${var.lambda_name}"
   function_name = "${local.name}-${var.environment}"
@@ -48,7 +46,7 @@ resource "aws_iam_role_policy" "lambda_policy" {
         Effect = "Allow",
         Action = [
           "dynamodb:GetItem",
-          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
         ],
         Resource = [
           "${var.self_growth_table_arn}",

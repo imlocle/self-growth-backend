@@ -2,89 +2,94 @@
 Validation utilities with enhanced error handling and input sanitization.
 """
 
-import re
 import html
-from typing import Any, List, Dict, Optional
-from datetime import datetime, date
-from models.errors import (
-    ValidationError,
-    InvalidUsernameError,
-    InvalidEmailError,
-    InvalidPhoneError,
-    InvalidEnumError,
-    MissingRequiredFieldError,
-)
+import re
+from datetime import date
+from typing import Any, Dict, List, Optional
 
+from models.errors import (
+    InvalidEmailError,
+    InvalidEnumError,
+    InvalidPhoneError,
+    InvalidUsernameError,
+    MissingRequiredFieldError,
+    ValidationError,
+)
 
 # =========================================================================
 # Input Sanitization Functions
 # =========================================================================
 
+
 def sanitize_html(value: str) -> str:
     """
     Sanitize HTML and script content from input strings.
-    
+
     - Strips HTML tags
     - Escapes special characters to prevent XSS
     - Removes script/style content
-    
+
     Args:
         value: Input string to sanitize
-        
+
     Returns:
         Sanitized string safe for storage and display
     """
     if not value:
         return value
-    
+
     # Remove script and style tags with their content
-    value = re.sub(r'<script[^>]*>.*?</script>', '', value, flags=re.IGNORECASE | re.DOTALL)
-    value = re.sub(r'<style[^>]*>.*?</style>', '', value, flags=re.IGNORECASE | re.DOTALL)
-    
+    value = re.sub(
+        r"<script[^>]*>.*?</script>", "", value, flags=re.IGNORECASE | re.DOTALL
+    )
+    value = re.sub(
+        r"<style[^>]*>.*?</style>", "", value, flags=re.IGNORECASE | re.DOTALL
+    )
+
     # Remove HTML tags
-    value = re.sub(r'<[^>]+>', '', value)
-    
+    value = re.sub(r"<[^>]+>", "", value)
+
     # Escape HTML special characters
     value = html.escape(value)
-    
+
     # Remove null bytes
-    value = value.replace('\x00', '')
-    
+    value = value.replace("\x00", "")
+
     return value
 
 
 def sanitize_string(value: str, allow_newlines: bool = True) -> str:
     """
     Sanitize general string input.
-    
+
     - Strips leading/trailing whitespace
     - Removes HTML/script content
     - Optionally removes newlines
     - Normalizes whitespace
-    
+
     Args:
         value: Input string to sanitize
         allow_newlines: If False, replaces newlines with spaces
-        
+
     Returns:
         Sanitized string
     """
     if not value:
         return value
-    
+
     # Strip leading/trailing whitespace
     value = value.strip()
-    
+
     # Sanitize HTML
     value = sanitize_html(value)
-    
+
     # Handle newlines
     if not allow_newlines:
-        value = value.replace('\n', ' ').replace('\r', ' ')
-    
+        value = value.replace("\n", " ").replace("\r", " ")
+
     # Normalize multiple spaces
-    value = re.sub(r' +', ' ', value)
-    
+    value = re.sub(r" +", " ", value)
+
     return value
 
 
@@ -103,6 +108,8 @@ class Validator:
         """Validate username format"""
         if not username:
             raise MissingRequiredFieldError("username")
+        if not isinstance(username, str):
+            raise ValidationError("username must be a string", field="username")
 
         # Sanitize input (no HTML allowed in usernames)
         username = sanitize_string(username, allow_newlines=False)
@@ -124,6 +131,8 @@ class Validator:
         """Validate email format"""
         if not email:
             raise MissingRequiredFieldError("email")
+        if not isinstance(email, str):
+            raise ValidationError("email must be a string", field="email")
 
         # Sanitize and normalize
         email = sanitize_string(email, allow_newlines=False).lower()
@@ -138,7 +147,7 @@ class Validator:
             raise ValidationError(
                 "Email address is too long (max 254 characters)",
                 field="email",
-                value=email
+                value=email,
             )
 
         return email
@@ -148,6 +157,8 @@ class Validator:
         """Validate phone number format"""
         if not phone:
             raise MissingRequiredFieldError("phone_number")
+        if not isinstance(phone, str):
+            raise ValidationError("phone_number must be a string", field="phone_number")
 
         # Remove all non-digit characters except +
         cleaned_phone = re.sub(r"[^\d+]", "", phone)
@@ -171,11 +182,17 @@ class Validator:
 
     @staticmethod
     def validate_string_length(
-        value: str, field_name: str, min_length: Optional[int] = None, max_length: Optional[int] = None
+        value: str,
+        field_name: str,
+        min_length: Optional[int] = None,
+        max_length: Optional[int] = None,
     ) -> str:
         """Validate string length with sanitization"""
         if value is None:
             raise MissingRequiredFieldError(field_name)
+
+        if not isinstance(value, str):
+            raise ValidationError(f"{field_name} must be a string", field=field_name)
 
         # Sanitize input (allow newlines for text fields)
         value = sanitize_string(value, allow_newlines=True)
@@ -202,17 +219,21 @@ class Validator:
     @staticmethod
     def validate_date(value: str, field_name: str) -> Optional[date]:
         """Validate date format (YYYY-MM-DD)"""
-        if not value:
+        if value is None or value == "":
             return None  # Optional field
 
         try:
-            return datetime.strptime(value, "%Y-%m-%d").date()
-        except ValueError:
+            if not isinstance(value, str) or not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}", value
+            ):
+                raise ValueError("Expected ISO date format")
+            return date.fromisoformat(value)
+        except (TypeError, ValueError) as error:
             raise ValidationError(
                 f"{field_name} must be in YYYY-MM-DD format",
                 field=field_name,
                 value=value,
-            )
+            ) from error
 
     @staticmethod
     def validate_list(
@@ -312,7 +333,7 @@ def validate_todo_data(data: Dict[str, Any], is_create: bool = False) -> Dict[st
 
     # Description - optional
     if "description" in data:
-        if data["description"]:
+        if data["description"] not in (None, ""):
             validated["description"] = validator.validate_string_length(
                 data["description"], "description", max_length=1000
             )
@@ -339,7 +360,7 @@ def validate_todo_data(data: Dict[str, Any], is_create: bool = False) -> Dict[st
 
     # Date due - optional
     if "date_due" in data:
-        if data["date_due"]:
+        if data["date_due"] not in (None, ""):
             # Validate format but keep as string for storage
             validator.validate_date(data["date_due"], "date_due")
             validated["date_due"] = data["date_due"]
@@ -354,7 +375,7 @@ def validate_todo_data(data: Dict[str, Any], is_create: bool = False) -> Dict[st
                 "checklist",
                 max_items=20,
                 item_validator=lambda item: validator.validate_string_length(
-                    str(item), "checklist_item", min_length=1, max_length=100
+                    item, "checklist_item", min_length=1, max_length=100
                 ),
             )
         else:
@@ -377,7 +398,7 @@ def validate_habit_data(data: Dict[str, Any]) -> Dict[str, Any]:
 
     # Optional fields
     if "description" in data:
-        if data["description"]:
+        if data["description"] not in (None, ""):
             validated["description"] = validator.validate_string_length(
                 data["description"], "description", max_length=1000
             )
@@ -424,7 +445,7 @@ def validate_habit_event_data(data: Dict[str, Any]) -> Dict[str, Any]:
 
     # Optional fields
     if "note" in data:
-        if data["note"]:
+        if data["note"] not in (None, ""):
             validated["note"] = validator.validate_string_length(
                 data["note"], "note", max_length=500
             )
@@ -457,8 +478,10 @@ def validate_login_data(data: Dict[str, Any]) -> Dict[str, Any]:
 
     # Sanitize username/email input
     validated["username"] = sanitize_string(
-        validator.validate_string_length(username, "username", min_length=1, max_length=254),
-        allow_newlines=False
+        validator.validate_string_length(
+            username, "username", min_length=1, max_length=254
+        ),
+        allow_newlines=False,
     )
 
     # Password - required (no sanitization, preserve exact input)
@@ -466,13 +489,12 @@ def validate_login_data(data: Dict[str, Any]) -> Dict[str, Any]:
         raise MissingRequiredFieldError("password")
 
     password = data["password"]
-    if not password or len(password) < 1:
+    if not isinstance(password, str) or len(password) < 1:
         raise ValidationError("Password is required", field="password")
-    
+
     if len(password) > 256:  # Reasonable max for passwords
         raise ValidationError(
-            "Password is too long (max 256 characters)",
-            field="password"
+            "Password is too long (max 256 characters)", field="password"
         )
 
     validated["password"] = password
@@ -504,28 +526,26 @@ def validate_signup_data(data: Dict[str, Any]) -> Dict[str, Any]:
         raise MissingRequiredFieldError("password")
 
     password = data["password"]
-    if not password or len(password) < 8:
+    if not isinstance(password, str) or len(password) < 8:
         raise ValidationError(
-            "Password must be at least 8 characters long",
-            field="password"
+            "Password must be at least 8 characters long", field="password"
         )
-    
+
     if len(password) > 256:
         raise ValidationError(
-            "Password is too long (max 256 characters)",
-            field="password"
+            "Password is too long (max 256 characters)", field="password"
         )
 
     validated["password"] = password
 
     # Phone number - optional
-    if "phone_number" in data and data["phone_number"]:
+    if "phone_number" in data and data["phone_number"] not in (None, ""):
         validated["phone_number"] = validator.validate_phone(data["phone_number"])
     else:
         validated["phone_number"] = None
 
     # First name - optional
-    if "first_name" in data and data["first_name"]:
+    if "first_name" in data and data["first_name"] not in (None, ""):
         validated["first_name"] = validator.validate_string_length(
             data["first_name"], "first_name", min_length=1, max_length=50
         )
@@ -533,7 +553,7 @@ def validate_signup_data(data: Dict[str, Any]) -> Dict[str, Any]:
         validated["first_name"] = None
 
     # Last name - optional
-    if "last_name" in data and data["last_name"]:
+    if "last_name" in data and data["last_name"] not in (None, ""):
         validated["last_name"] = validator.validate_string_length(
             data["last_name"], "last_name", min_length=1, max_length=50
         )
@@ -566,12 +586,13 @@ def validate_confirm_signup_data(data: Dict[str, Any]) -> Dict[str, Any]:
     if "confirmation_code" not in data:
         raise MissingRequiredFieldError("confirmation_code")
 
-    code = sanitize_string(data["confirmation_code"], allow_newlines=False)
+    code = data["confirmation_code"]
     validated["confirmation_code"] = validator.validate_string_length(
         code, "confirmation_code", min_length=4, max_length=10
     )
 
     return validated
+
 
 def validate_refresh_token_data(data: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -589,16 +610,15 @@ def validate_refresh_token_data(data: Dict[str, Any]) -> Dict[str, Any]:
     if not data or "refresh_token" not in data:
         raise MissingRequiredFieldError("refresh_token")
 
-    validator = Validator()
-    validated = {}
+    token = data["refresh_token"]
+    if not isinstance(token, str) or not token.strip():
+        raise ValidationError("Refresh token is required", field="refresh_token")
+    return {"refresh_token": token}
 
-    validated["refresh_token"] = validator.validate_string_length(
-        data["refresh_token"], "refresh_token", min_length=1
-    )
 
-    return validated
-
-def validate_household_data(data: Dict[str, Any], is_create: bool = False) -> Dict[str, Any]:
+def validate_household_data(
+    data: Dict[str, Any], is_create: bool = False
+) -> Dict[str, Any]:
     """Validate household creation/update data."""
     validator = Validator()
     validated = {}
@@ -632,33 +652,30 @@ def validate_household_member_data(data: Dict[str, Any]) -> Dict[str, Any]:
     return validated
 
 
-def validate_household_subject_data(data: Dict[str, Any], is_create: bool = False) -> Dict[str, Any]:
+def validate_household_subject_data(
+    data: Dict[str, Any], is_create: bool = False
+) -> Dict[str, Any]:
     """Validate household subject creation/update data."""
     validator = Validator()
     validated = {}
 
     if "type" in data:
-        valid_types = ["self","child", "adult", "pet"]
+        valid_types = ["self", "child", "adult", "pet"]
         validated["type"] = validator.validate_enum(data["type"], "type", valid_types)
     elif is_create:
         raise MissingRequiredFieldError("type")
 
-    if "display_name" in data and data["display_name"]:
+    if "display_name" in data and data["display_name"] not in (None, ""):
         validated["display_name"] = validator.validate_string_length(
             data["display_name"], "display_name", min_length=1, max_length=50
         )
     elif "display_name" in data:
         validated["display_name"] = None
 
-    if "dob" in data and data["dob"]:
+    if "dob" in data and data["dob"] not in (None, ""):
         validator.validate_date(data["dob"], "dob")
         validated["dob"] = data["dob"]
     elif "dob" in data:
         validated["dob"] = None
 
     return validated
-
-
-
-
-

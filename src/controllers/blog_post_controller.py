@@ -29,6 +29,7 @@ class BlogPostController(BaseController):
         pagination = self.get_pagination_params()
 
         from utils.helper import decode_next_token, encode_next_token
+
         next_token = decode_next_token(pagination.get("next_token"))
 
         response = self.blog_service.get_all(

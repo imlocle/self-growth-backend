@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 
 from models.base_model import BaseModel
 from models.enum import (
-    HabitCounterEnum,
     DifficultyEnum,
-    HabitTypeEnum,
+    HabitCounterEnum,
     HabitStatusEnum,
+    HabitTypeEnum,
 )
-from utils.helper import parse_enum
+from models.errors import MissingRequiredFieldError
+from utils.validation import validate_habit_data
 
 
 @dataclass
@@ -37,24 +38,25 @@ class Habit(BaseModel):
         Service assigns id + timestamps.
         """
 
-        title = data.get("title")
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("title is required and must be a non-empty string")
+        if "title" not in data:
+            raise MissingRequiredFieldError("title")
+        data = validate_habit_data(data)
+        title = data["title"]
 
-        counter: HabitCounterEnum = parse_enum(
-            HabitCounterEnum, data.get("counter", HabitCounterEnum.DAILY.value)
+        counter: HabitCounterEnum = HabitCounterEnum(
+            data.get("counter", HabitCounterEnum.DAILY.value)
         )
 
         description = data.get("description")
 
-        difficulty: DifficultyEnum = parse_enum(
-            DifficultyEnum, data.get("difficulty", DifficultyEnum.EASY.value)
+        difficulty: DifficultyEnum = DifficultyEnum(
+            data.get("difficulty", DifficultyEnum.EASY.value)
         )
-        habit_type: HabitTypeEnum = parse_enum(
-            HabitTypeEnum, data.get("type", HabitTypeEnum.BUILD.value)
+        habit_type: HabitTypeEnum = HabitTypeEnum(
+            data.get("type", HabitTypeEnum.BUILD.value)
         )
-        status: HabitStatusEnum = parse_enum(
-            HabitStatusEnum, data.get("status", HabitStatusEnum.ACTIVE.value)
+        status: HabitStatusEnum = HabitStatusEnum(
+            data.get("status", HabitStatusEnum.ACTIVE.value)
         )
 
         return {

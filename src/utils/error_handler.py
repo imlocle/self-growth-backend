@@ -3,63 +3,35 @@ Error handling utilities for consistent error responses across the application.
 """
 
 import json
-import traceback
-from typing import Dict, Any, Tuple
+import logging
+from functools import wraps
+from typing import Any, Dict, Tuple
 
-from utils.response_util import CORS_HEADERS
 from models.errors import (
-    BaseError,
-    ValidationError,
     AuthorizationError,
-    NotFoundError,
+    BaseError,
     ConflictError,
+    NotFoundError,
+    ValidationError,
 )
+from utils.response_util import CORS_HEADERS
+
+logger = logging.getLogger(__name__)
 
 
-def handle_error(error: Exception, include_traceback: bool = False) -> Tuple[int, str]:
-    """
-    Handle any exception and return appropriate HTTP status code and response body.
-
-    Args:
-        error: The exception to handle
-        include_traceback: Whether to include stack trace in response (dev only)
-
-    Returns:
-        Tuple of (status_code, response_body_json)
-    """
+def handle_error(error: Exception) -> Tuple[int, str]:
     if isinstance(error, BaseError):
-        return _handle_self_growth_error(error, include_traceback)
-    else:
-        return _handle_unknown_error(error, include_traceback)
-
-
-def _handle_self_growth_error(
-    error: BaseError, include_traceback: bool
-) -> Tuple[int, str]:
-    """Handle known BaseError exceptions"""
-    response_body = error.to_dict()
-
-    if include_traceback:
-        response_body["traceback"] = traceback.format_exc()
-
-    return error.http_status, json.dumps(response_body)
-
-
-def _handle_unknown_error(error: Exception, include_traceback: bool) -> Tuple[int, str]:
-    """Handle unknown exceptions"""
-    response_body = {
-        "error": "INTERNAL_SERVER_ERROR",
-        "message": "An unexpected error occurred",
-    }
-
-    if include_traceback:
-        response_body["details"] = {
-            "error_type": error.__class__.__name__,
-            "error_message": str(error),
-            "traceback": traceback.format_exc(),
+        if error.http_status >= 500:
+            body = {"error": error.error_code, "message": "A service error occurred"}
+        else:
+            body = error.to_dict()
+        return error.http_status, json.dumps(body)
+    return 500, json.dumps(
+        {
+            "error": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected error occurred",
         }
-
-    return 500, json.dumps(response_body)
+    )
 
 
 def create_error_response(status_code: int, error_body: str) -> Dict[str, Any]:
@@ -80,7 +52,7 @@ def create_error_response(status_code: int, error_body: str) -> Dict[str, Any]:
     }
 
 
-def error_response(error: Exception, include_traceback: bool = False) -> Dict[str, Any]:
+def error_response(error: Exception) -> Dict[str, Any]:
     """
     Convenience function to handle error and create Lambda response in one call.
 
@@ -91,7 +63,7 @@ def error_response(error: Exception, include_traceback: bool = False) -> Dict[st
     Returns:
         Complete Lambda response dictionary
     """
-    status_code, body = handle_error(error, include_traceback)
+    status_code, body = handle_error(error)
     return create_error_response(status_code, body)
 
 
@@ -128,108 +100,38 @@ def conflict_error_response(
     return error_response(error)
 
 
-# Context manager for error handling
-class ErrorHandler:
-    """Context manager for consistent error handling in Lambda functions"""
-
-    def __init__(self, include_traceback: bool = False):
-        self.include_traceback = include_traceback
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is not None:
-            # Log the error (in production, this would go to CloudWatch)
-            print(f"Error occurred: {exc_type.__name__}: {exc_val}")
-            if self.include_traceback:
-                print(traceback.format_exc())
-        return False  # Don't suppress the exception
-
-    def handle(self, error: Exception) -> Dict[str, Any]:
-        """Handle an error and return Lambda response"""
-        return error_response(error, self.include_traceback)
-
-
-# Decorator for Lambda handlers
-def handle_errors(include_traceback: bool = False):
-    """
-    Decorator to automatically handle errors in Lambda handlers.
-
-    Args:
-        include_traceback: Whether to include stack traces in responses
-
-    Usage:
-        @handle_errors(include_traceback=True)  # Dev environment
-        def lambda_handler(event, context):
-            # Your handler code
-            pass
-    """
+def handle_errors(operation: str):
+    """Map exceptions at the Lambda entry point, including controller initialization."""
 
     def decorator(func):
+        @wraps(func)
         def wrapper(event, context):
             try:
                 return func(event, context)
-            except Exception as e:
-                return error_response(e, include_traceback)
+            except Exception as error:
+                request_id = getattr(context, "aws_request_id", None)
+                log_error_with_context(
+                    error, operation=operation, request_id=request_id
+                )
+                return error_response(error)
 
         return wrapper
 
     return decorator
 
 
-# Error logging utilities
-def log_error(error: Exception, context: Dict[str, Any] = None):
-    """
-    Log error with context for monitoring and debugging.
-
-    Args:
-        error: The exception that occurred
-        context: Additional context (user_id, request_id, etc.)
-    """
-    error_info = {
-        "error_type": error.__class__.__name__,
-        "error_message": str(error),
-        "context": context or {},
-    }
-
-    if isinstance(error, BaseError):
-        error_info.update(
-            {
-                "error_code": error.error_code,
-                "details": error.details,
-                "http_status": error.http_status,
-            }
-        )
-
-    # In production, this would use structured logging
-    print(f"ERROR: {json.dumps(error_info, indent=2)}")
-
-
 def log_error_with_context(
     error: Exception,
-    user_id: str = None,
-    request_id: str = None,
-    operation: str = None,
-    **kwargs,
+    operation: str | None = None,
+    request_id: str | None = None,
+    **unused_context,
 ):
-    """
-    Log error with common context fields.
+    if isinstance(error, BaseError) and error.http_status < 500:
+        return
 
-    Args:
-        error: The exception that occurred
-        user_id: User who triggered the error
-        request_id: Request identifier
-        operation: Operation being performed
-        **kwargs: Additional context fields
-    """
-    context = {
-        "user_id": user_id,
-        "request_id": request_id,
-        "operation": operation,
-        **kwargs,
-    }
-    # Remove None values
-    context = {k: v for k, v in context.items() if v is not None}
-
-    log_error(error, context)
+    logger.error(
+        "Operation %s failed (%s), request_id=%s",
+        operation,
+        type(error).__name__,
+        request_id if isinstance(request_id, str) else None,
+    )

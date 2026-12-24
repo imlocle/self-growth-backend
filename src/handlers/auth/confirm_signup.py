@@ -11,15 +11,12 @@ from utils.response_util import success_response
 
 class ConfirmSignupHandler(BaseHandler):
     """Handler for POST /auth/confirm"""
-    
+
     def __init__(self, event: Dict[str, Any]):
         super().__init__(event)
         self.controller = AuthController(event, request_context=self.request_context)
 
     def handler(self):
-        return self.handle_with_logging("confirm_signup", self._confirm_signup)
-    
-    def _confirm_signup(self):
         """Confirm user signup with verification code"""
         result = self.controller.confirm_signup()
         return success_response(body=result, status_code=200)

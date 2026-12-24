@@ -6,12 +6,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 from models.enum import HabitCounterEnum, HabitEventStatusEnum
+from models.errors import NotFoundError
 from models.habit import Habit
 from models.habit_event import HabitEvent
 from repositories.habit_event_repository import HabitEventRepository
 from repositories.habit_repository import HabitRepository
 from services.access_service import AccessService
-from models.errors import NotFoundError
+from utils.helper import habit_period_key, parse_iso
 
 
 class HabitAnalyticsService:
@@ -45,10 +46,19 @@ class HabitAnalyticsService:
 
         habit = Habit.from_dynamo(habit_item)
 
-        response = self.event_repo.get_all(
-            household_id=household_id, subject_id=subject_id, habit_id=habit_id
-        )
-        events = [HabitEvent.from_dynamo(i) for i in response.get("items", [])]
+        events = []
+        cursor = None
+        while True:
+            response = self.event_repo.get_all(
+                household_id=household_id,
+                subject_id=subject_id,
+                habit_id=habit_id,
+                next_token=cursor,
+            )
+            events.extend(HabitEvent.from_dynamo(item) for item in response["items"])
+            cursor = response.get("lastEvaluatedKey")
+            if not cursor:
+                break
 
         return self._compute(habit, events)
 
@@ -56,11 +66,17 @@ class HabitAnalyticsService:
         if not events:
             return self._empty_analytics(habit)
 
+        now = datetime.now(timezone.utc)
+        # Daily, ISO weekly, and monthly keys use different lengths. Keep older
+        # outcomes in the totals after a frequency change, but separate streak periods.
+        period_length = len(habit_period_key(habit.counter, now))
         done_keys = sorted(
-            e.period_key for e in events if e.status == HabitEventStatusEnum.DONE
+            event.period_key
+            for event in events
+            if event.status == HabitEventStatusEnum.DONE
+            and len(event.period_key) == period_length
         )
 
-        now = datetime.now(timezone.utc)
         total = len(events)
         done = sum(1 for e in events if e.status == HabitEventStatusEnum.DONE)
         skipped = sum(1 for e in events if e.status == HabitEventStatusEnum.SKIPPED)
@@ -81,8 +97,8 @@ class HabitAnalyticsService:
             "completion_rate": round(done / total, 4) if total > 0 else 0,
             "current_streak": current_streak,
             "longest_streak": longest_streak,
-            "first_event_date": min(e.date_created for e in events),
-            "last_event_date": max(e.date_created for e in events),
+            "first_event_date": min((e.date_created for e in events), key=parse_iso),
+            "last_event_date": max((e.date_created for e in events), key=parse_iso),
         }
 
     def _empty_analytics(self, habit: Habit) -> Dict[str, Any]:
@@ -105,8 +121,8 @@ class HabitAnalyticsService:
         if not done_keys:
             return 0
 
-        current_key = self._period_key_for(counter, now)
-        prev_key = self._period_key_for(counter, now - self._period_delta(counter))
+        current_key = habit_period_key(counter, now)
+        prev_key = habit_period_key(counter, self._shift_period(counter, now, -1))
 
         # Start from current or previous period
         if done_keys[-1] == current_key or done_keys[-1] == prev_key:
@@ -117,8 +133,8 @@ class HabitAnalyticsService:
 
             while check_key in done_set:
                 streak += 1
-                dt -= self._period_delta(counter)
-                check_key = self._period_key_for(counter, dt)
+                dt = self._shift_period(counter, dt, -1)
+                check_key = habit_period_key(counter, dt)
 
             return streak
 
@@ -133,8 +149,8 @@ class HabitAnalyticsService:
 
         for i in range(1, len(done_keys)):
             prev_dt = self._parse_period_key(counter, done_keys[i - 1])
-            expected_next = self._period_key_for(
-                counter, prev_dt + self._period_delta(counter)
+            expected_next = habit_period_key(
+                counter, self._shift_period(counter, prev_dt, 1)
             )
 
             if done_keys[i] == expected_next:
@@ -145,24 +161,15 @@ class HabitAnalyticsService:
 
         return longest
 
-    def _period_delta(self, counter: HabitCounterEnum) -> timedelta:
-        if counter == HabitCounterEnum.DAILY:
-            return timedelta(days=1)
-        if counter == HabitCounterEnum.WEEKLY:
-            return timedelta(weeks=1)
+    def _shift_period(
+        self, counter: HabitCounterEnum, dt: datetime, step: int
+    ) -> datetime:
         if counter == HabitCounterEnum.MONTHLY:
-            return timedelta(days=30)  # approximate
-        return timedelta(days=1)
-
-    def _period_key_for(self, counter: HabitCounterEnum, dt: datetime) -> str:
-        if counter == HabitCounterEnum.DAILY:
-            return dt.strftime("%Y-%m-%d")
+            year, month = divmod(dt.year * 12 + dt.month - 1 + step, 12)
+            return dt.replace(year=year, month=month + 1, day=1)
         if counter == HabitCounterEnum.WEEKLY:
-            year, week, _ = dt.isocalendar()
-            return f"{year}-W{week:02d}"
-        if counter == HabitCounterEnum.MONTHLY:
-            return dt.strftime("%Y-%m")
-        return dt.strftime("%Y-%m-%d")
+            return dt + timedelta(weeks=step)
+        return dt + timedelta(days=step)
 
     def _parse_period_key(self, counter: HabitCounterEnum, key: str) -> datetime:
         if counter == HabitCounterEnum.DAILY:

@@ -1,7 +1,10 @@
-from datetime import datetime, timezone
 import re
-from typing import Any
 import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from models.enum import HabitCounterEnum
+from models.errors import ValidationError
 
 
 def generate_id() -> str:
@@ -19,18 +22,20 @@ def utc_now_iso() -> str:
 
 def parse_iso(dt_str: str | None):
     if not dt_str:
-        return datetime.min
+        return datetime.min.replace(tzinfo=timezone.utc)
     # assuming timestamps look like "2025-01-01T10:00:00Z"
     if dt_str.endswith("Z"):
         dt_str = dt_str.replace("Z", "+00:00")
-    return datetime.fromisoformat(dt_str)
+    value = datetime.fromisoformat(dt_str)
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
 def to_camel_case(s: str) -> str:
     """
     Convert snake_case or kebab-case to camelCase.
     """
-    s = re.sub(r"[-_]+", " ", s).title().replace(" ", "")
+    words = to_snake_case(s).replace("-", "_").split("_")
+    s = words[0] + "".join(word.capitalize() for word in words[1:])
     return s[0].lower() + s[1:] if s else s
 
 
@@ -109,7 +114,7 @@ def parse_enum(enum_class: Any, raw_value: str):
         return enum_class(raw_value)
     except ValueError:
         allowed = [e.value for e in enum_class]
-        raise ValueError(f"Invalid value: '{raw_value}'. " f"Allowed values: {allowed}")
+        raise ValueError(f"Invalid value: '{raw_value}'. Allowed values: {allowed}")
 
 
 def validate_dict_str_value(
@@ -129,6 +134,7 @@ def encode_next_token(last_evaluated_key: dict | None) -> str | None:
         return None
     import base64
     import json
+
     return base64.urlsafe_b64encode(json.dumps(last_evaluated_key).encode()).decode()
 
 
@@ -138,8 +144,26 @@ def decode_next_token(token: str | None) -> dict | None:
         return None
     import base64
     import json
+
     try:
-        return json.loads(base64.urlsafe_b64decode(token.encode()).decode())
-    except Exception:
-        from models.errors import ValidationError
-        raise ValidationError("Invalid pagination token", field="nextToken", value=token)
+        decoded = json.loads(base64.b64decode(token, altchars=b"-_", validate=True))
+    except (ValueError, TypeError) as error:
+        raise ValidationError("Invalid pagination token", field="nextToken") from error
+    if (
+        not isinstance(decoded, dict)
+        or decoded.keys() != {"pk", "sk"}
+        or any(not isinstance(value, str) or not value for value in decoded.values())
+    ):
+        raise ValidationError("Invalid pagination token", field="nextToken")
+    return decoded
+
+
+def habit_period_key(counter: HabitCounterEnum, when: datetime) -> str:
+    """Get the UTC calendar period for a habit event."""
+    utc = when.astimezone(timezone.utc)
+    if counter == HabitCounterEnum.WEEKLY:
+        year, week, _ = utc.isocalendar()
+        return f"{year:04d}-W{week:02d}"
+    if counter == HabitCounterEnum.MONTHLY:
+        return f"{utc.year:04d}-{utc.month:02d}"
+    return utc.date().isoformat()

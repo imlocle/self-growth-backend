@@ -20,7 +20,9 @@ class HouseholdMemberController(BaseController):
         request_context: RequestContext = None,
         member_service: HouseholdMemberService = None,
     ):
-        super().__init__(event=event, request_context=request_context, require_auth=True)
+        super().__init__(
+            event=event, request_context=request_context, require_auth=True
+        )
         self.member_service = member_service or HouseholdMemberService()
 
     @property
@@ -32,6 +34,7 @@ class HouseholdMemberController(BaseController):
         """Require member user ID from path parameters"""
         if not self.member_user_id:
             from models.errors import ValidationError
+
             raise ValidationError(
                 "Missing required path parameter: userId", field="userId"
             )

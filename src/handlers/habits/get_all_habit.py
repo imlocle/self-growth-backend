@@ -1,5 +1,6 @@
 from controllers.habit_controller import HabitController
-from utils.response_util import error_response, success_response
+from handlers.base_handler import lambda_handler_with_errors
+from utils.response_util import success_response
 
 
 class GetAllHabitHandler:
@@ -7,11 +8,9 @@ class GetAllHabitHandler:
         self.controller = HabitController(event)
 
     def handler(self):
-        try:
-            return success_response(body=self.controller.get_all())
-        except Exception as e:
-            return error_response()
+        return success_response(body=self.controller.get_all())
 
 
+@lambda_handler_with_errors("get_all_habit")
 def lambda_handler(event, context):
     return GetAllHabitHandler(event).handler()

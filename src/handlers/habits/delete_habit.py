@@ -2,7 +2,7 @@
 Lambda handler for deleting a habit.
 """
 
-from typing import Dict, Any
+from typing import Any, Dict
 
 from controllers.habit_controller import HabitController
 from handlers.base_handler import BaseHandler, lambda_handler_with_errors
@@ -17,9 +17,6 @@ class DeleteHabitHandler(BaseHandler):
         self.controller = HabitController(event, request_context=self.request_context)
 
     def handler(self):
-        return self.handle_with_logging("delete_habit", self._delete)
-
-    def _delete(self):
         self.controller.delete()
         return success_response(body={}, status_code=204)
 

@@ -10,7 +10,7 @@ from models.base_model import BaseModel
 class HouseholdSubject(BaseModel):
     id: str
     household_id: str
-    created_by_user_id: str  # User who created this subject
+    created_by_user_id: str | None  # Older records may lack attribution
     type: str
     date_created: str
     date_modified: str
@@ -42,7 +42,7 @@ class HouseholdSubject(BaseModel):
         return cls(
             id=item["id"],
             household_id=item["household_id"],
-            created_by_user_id=item["created_by_user_id"],
+            created_by_user_id=item.get("created_by_user_id"),
             type=item["type"],
             entity=item.get("entity", "Subject"),
             display_name=item.get("display_name"),

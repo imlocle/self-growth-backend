@@ -2,7 +2,7 @@
 Lambda handler for habit analytics.
 """
 
-from typing import Dict, Any
+from typing import Any, Dict
 
 from controllers.habit_event_controller import HabitEventController
 from handlers.base_handler import BaseHandler, lambda_handler_with_errors
@@ -14,12 +14,11 @@ class GetHabitAnalyticsHandler(BaseHandler):
 
     def __init__(self, event: Dict[str, Any]):
         super().__init__(event)
-        self.controller = HabitEventController(event, request_context=self.request_context)
+        self.controller = HabitEventController(
+            event, request_context=self.request_context
+        )
 
     def handler(self):
-        return self.handle_with_logging("get_habit_analytics", self._get_analytics)
-
-    def _get_analytics(self):
         result = self.controller.get_analytics()
         return success_response(body=result)
 

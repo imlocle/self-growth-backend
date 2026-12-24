@@ -17,9 +17,15 @@ class HouseholdSubjectService:
         self.access = access_service or AccessService()
 
     def create(
-        self, created_by_user_id: str, household_id: str, subject_id: str, data: Dict[str, Any]
+        self,
+        created_by_user_id: str,
+        household_id: str,
+        subject_id: str,
+        data: Dict[str, Any],
     ) -> HouseholdSubject:
-        self.access.assert_household_member(user_id=created_by_user_id, household_id=household_id)
+        self.access.assert_household_member(
+            user_id=created_by_user_id, household_id=household_id
+        )
         timestamp = utc_now_iso()
         subject = HouseholdSubject(
             id=subject_id,
@@ -32,13 +38,9 @@ class HouseholdSubjectService:
         self.subject_repo.create(subject=subject)
         return subject
 
-    def get(
-        self, user_id: str, household_id: str, subject_id: str
-    ) -> HouseholdSubject:
+    def get(self, user_id: str, household_id: str, subject_id: str) -> HouseholdSubject:
         self.access.assert_household_member(user_id=user_id, household_id=household_id)
-        item = self.subject_repo.get(
-            household_id=household_id, subject_id=subject_id
-        )
+        item = self.subject_repo.get(household_id=household_id, subject_id=subject_id)
         if not item:
             raise NotFoundError(
                 message="Subject not found",
@@ -65,14 +67,9 @@ class HouseholdSubjectService:
             subject.type = data["type"]
         if "dob" in data:
             subject.dob = data["dob"]
-        self.subject_repo.update(subject=subject)
+        self.subject_repo.update(subject=subject, changes=data)
         return subject
 
-    def delete(
-        self, user_id: str, household_id: str, subject_id: str
-    ) -> None:
+    def delete(self, user_id: str, household_id: str, subject_id: str) -> None:
         self.get(user_id=user_id, household_id=household_id, subject_id=subject_id)
-        self.subject_repo.delete(
-            household_id=household_id, subject_id=subject_id
-        )
-
+        self.subject_repo.delete(household_id=household_id, subject_id=subject_id)

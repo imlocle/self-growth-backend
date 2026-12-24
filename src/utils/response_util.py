@@ -19,18 +19,5 @@ def success_response(body: dict, status_code: int = 200):
     return {
         "statusCode": status_code,
         "headers": get_headers(),
-        "body": json.dumps(camel_case_body),
-    }
-
-
-def error_response(
-    message: str = "Internal server error",
-    status_code: int = 500,
-):
-    print(message)
-    message = "Internal server error" if status_code == 500 else message
-    return {
-        "statusCode": status_code,
-        "headers": get_headers(),
-        "body": json.dumps({"error": message}),
+        "body": "" if status_code == 204 else json.dumps(camel_case_body),
     }

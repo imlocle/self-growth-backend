@@ -1,16 +1,24 @@
-from typing import Any, Dict, List
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any, Dict
 
 import boto3
-from mypy_boto3_dynamodb.service_resource import DynamoDBServiceResource, Table
-from mypy_boto3_dynamodb.type_defs import (
-    ScanInputTableScanTypeDef,
-    GetItemInputTableGetItemTypeDef,
-    PutItemInputTablePutItemTypeDef,
-    UpdateItemInputTableUpdateItemTypeDef,
-    QueryInputTableQueryTypeDef,
-    TableAttributeValueTypeDef,
-    DeleteItemInputTableDeleteItemTypeDef,
-)
+from botocore.exceptions import ClientError
+
+from models.errors import ConflictError
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import DynamoDBServiceResource, Table
+    from mypy_boto3_dynamodb.type_defs import (
+        DeleteItemInputTableDeleteItemTypeDef,
+        GetItemInputTableGetItemTypeDef,
+        PutItemInputTablePutItemTypeDef,
+        QueryInputTableQueryTypeDef,
+        ScanInputTableScanTypeDef,
+        TableAttributeValueTypeDef,
+        UpdateItemInputTableUpdateItemTypeDef,
+    )
 
 
 class DynamodbService:
@@ -25,13 +33,45 @@ class DynamodbService:
         default = default or {}
         return {**default, **request}
 
-    def batch_get(self, request: Dict[str, Any]) -> List[Dict[str, Any]]:
-        items = []
-        response = self.ddb_resource.batch_get_item(**request)
-        for table_name, table_items in response.get("Responses", {}).items():
-            items.extend(table_items)
+    def put_new(self, item: dict[str, Any], conflict_message: str) -> None:
+        try:
+            self.put({"Item": item, "ConditionExpression": "attribute_not_exists(pk)"})
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ConflictError(conflict_message) from error
+            raise
 
-        return items
+    def put_new_transaction(self, items: list[dict[str, Any]]) -> None:
+        try:
+            self.ddb_resource.meta.client.transact_write_items(
+                TransactItems=[
+                    {
+                        "Put": {
+                            "TableName": self.Table.name,
+                            "Item": item,
+                            "ConditionExpression": "attribute_not_exists(pk)",
+                        }
+                    }
+                    for item in items
+                ],
+            )
+        except ClientError as error:
+            if any(
+                reason.get("Code") == "ConditionalCheckFailed"
+                for reason in error.response.get("CancellationReasons", [])
+            ):
+                raise ConflictError("A household record already exists") from error
+            raise
+
+    def iter_items(self, fetch_page, request):
+        """Yield results across pages, even when a filtered page is empty."""
+        while True:
+            page = fetch_page(request)
+            yield from page["items"]
+            cursor = page.get("lastEvaluatedKey")
+            if not cursor:
+                return
+            request = {**request, "ExclusiveStartKey": cursor}
 
     def get(
         self, request: GetItemInputTableGetItemTypeDef
@@ -70,3 +110,9 @@ class DynamodbService:
         self, request: DeleteItemInputTableDeleteItemTypeDef
     ) -> Dict[str, TableAttributeValueTypeDef]:
         return self.Table.delete_item(**request)
+
+
+@lru_cache(maxsize=1)
+def get_dynamodb_service(table_name: str) -> DynamodbService:
+    """Reuse the configured table and SDK client on warm Lambda invocations."""
+    return DynamodbService(table_name)

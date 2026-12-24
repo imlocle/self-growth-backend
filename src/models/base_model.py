@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import Dict, Any
 from dataclasses import asdict
+from typing import Any, Dict
 
 
 class BaseModel:

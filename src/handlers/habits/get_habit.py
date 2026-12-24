@@ -1,6 +1,6 @@
 from controllers.habit_controller import HabitController
-from models.errors import NotFoundError
-from utils.response_util import error_response, success_response
+from handlers.base_handler import lambda_handler_with_errors
+from utils.response_util import success_response
 
 
 class GetHabitHandler:
@@ -8,16 +8,10 @@ class GetHabitHandler:
         self.controller = HabitController(event)
 
     def handler(self):
-        try:
-            item = self.controller.get()
-            return success_response(body=item.to_dict())
-        except NotFoundError as e:
-            return error_response(message=str(e), status_code=404)
-        except ValueError as e:
-            return error_response(message=str(e), status_code=400)
-        except Exception as e:
-            return error_response()
+        item = self.controller.get()
+        return success_response(body=item.to_dict())
 
 
+@lambda_handler_with_errors("get_habit")
 def lambda_handler(event, context):
     return GetHabitHandler(event).handler()

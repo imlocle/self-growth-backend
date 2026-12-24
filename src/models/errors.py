@@ -1,5 +1,5 @@
-from typing import Dict, Any
 import json
+from typing import Any, Dict
 
 
 class BaseError(Exception):
@@ -40,11 +40,9 @@ class ValidationError(BaseError):
         value: Any = None,
         details: Dict[str, Any] = None,
     ):
-        error_details = details or {}
+        error_details = dict(details or {})
         if field:
             error_details["field"] = field
-        if value is not None:
-            error_details["provided_value"] = str(value)
 
         super().__init__(
             message=message,
@@ -209,7 +207,7 @@ class HouseholdMembershipError(AuthorizationError):
 
     def __init__(self, user_id: str, household_id: str):
         super().__init__(
-            message=f"User is not a member of household",
+            message="User is not a member of household",
             user_id=user_id,
             resource=f"household:{household_id}",
             action="access",
@@ -221,7 +219,7 @@ class SubjectNotFoundError(NotFoundError):
 
     def __init__(self, subject_id: str, household_id: str):
         super().__init__(
-            message=f"Subject not found in household",
+            message="Subject not found in household",
             resource_type="subject",
             resource_id=subject_id,
         )
@@ -254,9 +252,9 @@ class UsernameConflictError(ConflictError):
 class EmailConflictError(ConflictError):
     """Email already exists"""
 
-    def __init__(self, email: str):
+    def __init__(self):
         super().__init__(
-            message=f"Email '{email}' is already registered",
+            message="Email is already registered",
             resource_type="user_profile",
             conflict_field="email",
         )
@@ -324,34 +322,27 @@ class CognitoError(ExternalServiceError):
         )
 
 
-class UserNotConfirmedError(CognitoError):
-    """User account not confirmed"""
-
-    def __init__(self, email: str):
-        super().__init__(
-            message="User account not confirmed. Please check your email for confirmation code.",
-            operation="login",
-        )
-        self.details["email"] = email
-        self.http_status = 400
-
-
-class InvalidCredentialsError(CognitoError):
-    """Invalid login credentials"""
-
-    def __init__(self):
-        super().__init__(message="Invalid email or password", operation="login")
-        self.http_status = 401
-
-
-class InvalidConfirmationCodeError(CognitoError):
-    """Invalid confirmation code"""
+class UserNotConfirmedError(ValidationError):
+    """User account not confirmed."""
 
     def __init__(self):
         super().__init__(
-            message="Invalid confirmation code", operation="confirm_signup"
+            "User account not confirmed. Please check your email for confirmation code."
         )
-        self.http_status = 400
+
+
+class InvalidCredentialsError(AuthenticationError):
+    """Invalid login credentials."""
+
+    def __init__(self):
+        super().__init__("Invalid email or password")
+
+
+class InvalidConfirmationCodeError(ValidationError):
+    """Invalid confirmation code."""
+
+    def __init__(self):
+        super().__init__("Invalid confirmation code", field="confirmation_code")
 
 
 # DynamoDB-specific errors

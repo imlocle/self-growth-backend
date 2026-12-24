@@ -1,10 +1,10 @@
 from typing import Any, Dict
 
-from models.enum import HabitStatusEnum, HabitTypeEnum
+from models.enum import DifficultyEnum, HabitCounterEnum, HabitStatusEnum, HabitTypeEnum
+from models.errors import NotFoundError
 from models.habit import Habit
 from repositories.habit_repository import HabitRepository
 from services.access_service import AccessService
-from models.errors import NotFoundError
 from utils.helper import generate_id, parse_enum, utc_now_iso, validate_dict_str_value
 
 
@@ -31,7 +31,7 @@ class HabitService:
             subject_id=subject_id,
             date_created=now,
             date_modified=now,
-            **data
+            **data,
         )
 
         self.habit_repo.create(habit)
@@ -105,6 +105,12 @@ class HabitService:
 
         habit.title = validate_dict_str_value(data, "title", habit.title)
         habit.description = data.get("description", habit.description)
+
+        if "difficulty" in data:
+            habit.difficulty = parse_enum(DifficultyEnum, data["difficulty"])
+
+        if "counter" in data:
+            habit.counter = parse_enum(HabitCounterEnum, data["counter"])
 
         if "type" in data:
             habit.type = parse_enum(HabitTypeEnum, data["type"])

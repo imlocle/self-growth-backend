@@ -40,15 +40,12 @@ resource "aws_apigatewayv2_stage" "default" {
     destination_arn = aws_cloudwatch_log_group.api_gateway.arn
     format = jsonencode({
       requestId      = "$context.requestId"
-      ip             = "$context.identity.sourceIp"
       requestTime    = "$context.requestTime"
       httpMethod     = "$context.httpMethod"
       routeKey       = "$context.routeKey"
       status         = "$context.status"
       protocol       = "$context.protocol"
       responseLength = "$context.responseLength"
-      errorMessage   = "$context.error.message"
-      errorType      = "$context.error.messageString"
     })
   }
 }
@@ -66,7 +63,7 @@ resource "aws_cloudwatch_metric_alarm" "api_4xx_errors" {
   alarm_name          = "${var.project_name}-api-4xx-errors-${var.environment}"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 2
-  metric_name         = "4XXError"
+  metric_name         = "4xx"
   namespace           = "AWS/ApiGateway"
   period              = 300
   statistic           = "Sum"
@@ -85,7 +82,7 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx_errors" {
   alarm_name          = "${var.project_name}-api-5xx-errors-${var.environment}"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1
-  metric_name         = "5XXError"
+  metric_name         = "5xx"
   namespace           = "AWS/ApiGateway"
   period              = 300
   statistic           = "Sum"

@@ -36,6 +36,7 @@ class HouseholdMember(BaseModel):
             "user_id": user_id,
             "role": role,
         }
+
     @classmethod
     def from_dynamo(cls, item: Dict[str, Any]) -> "HouseholdMember":
         return cls(
@@ -56,4 +57,3 @@ class HouseholdMember(BaseModel):
             "date_created": self.date_created,
             "date_modified": self.date_modified,
         }
-
