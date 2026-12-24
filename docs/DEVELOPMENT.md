@@ -21,7 +21,15 @@ The pytest fixtures provide fake credentials and block unmocked AWS SDK requests
 bash scripts/validate_terraform.sh
 ```
 
-The script checks recursive formatting, copies the configuration to a temporary directory, initializes with `-backend=false`, and runs `terraform validate`. Fresh initialization downloads the public provider and table module. Set `SELF_GROWTH_TF_CACHE=terraform/.terraform` to use an existing provider and module cache without downloads. Only the provider and module cache is used. Local validation does not require AWS credentials.
+The script checks recursive formatting, copies the configuration to a temporary directory, runs `terraform init -backend=false -input=false -lockfile=readonly`, and validates the configuration and provider schemas. CI uses Terraform 1.12.2. By default, initialization downloads the locked public provider and pinned table module without using the user's Terraform CLI configuration or shared plugin cache. Validation requires no AWS credentials or remote state.
+
+For an intentional offline run, set `SELF_GROWTH_TF_CACHE=terraform/.terraform` to use an existing cache for the current platform. The script uses only its modules and providers.
+
+When updating the AWS provider, generate and review the lock file for both supported development and CI platforms using HashiCorp's [provider lock command](https://developer.hashicorp.com/terraform/cli/commands/providers/lock). Use an isolated copy with the modules initialized and review the resulting lock file before replacing the checked-in one.
+
+```sh
+terraform providers lock -platform=darwin_arm64 -platform=linux_amd64
+```
 
 ## Change workflow
 
